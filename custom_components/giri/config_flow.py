@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -50,6 +51,7 @@ from .const import (
     DOMAIN,
     MODALITA_ATTIVA,
     MODALITA_OSSERVAZIONE,
+    PREDEFINITI_OPZIONI,
     PREDEFINITI_TEMPI,
     SCRIPT_OSSERVATI,
 )
@@ -180,4 +182,6 @@ class GiriOptionsFlow(OptionsFlow):
             schema[vol.Required(chiave, default=attuali.get(chiave, predefinito))] = NumberSelector(
                 NumberSelectorConfig(min=1, max=3600, step=1, mode=NumberSelectorMode.BOX)
             )
+        for chiave, predefinito in PREDEFINITI_OPZIONI.items():
+            schema[vol.Required(chiave, default=attuali.get(chiave, predefinito))] = BooleanSelector()
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))

@@ -78,7 +78,10 @@
           "dopo_porta_secondi": "Secondi dopo la porta richiusa prima della domanda",
           "conferma_secondi": "Secondi di attesa della conferma della centrale",
           "era_totale_secondi": "Secondi entro cui un disinserimento conta per «Annulla e reimposta»",
-          "finestra_comando_secondi": "Secondi in cui un cambio dell'antifurto è dei giri e non va nel diario"
+          "finestra_comando_secondi": "Secondi in cui un cambio dell'antifurto è dei giri e non va nel diario",
+          "cedi_domanda": "Chi parte prende la domanda sul Totale rimasta in attesa",
+          "riprova_in_cammino": "Domanda dei 10 minuti rimandata se qualcun altro è per strada",
+          "passa_a_no_box": "Tasto «Passa a No Box» quando il Totale viene inserito con qualcuno per strada"
         }
       }
     }

@@ -96,6 +96,10 @@ class Impostazioni:
     conferma: int = 20
     era_totale: int = 180
     finestra: int = 60
+    # Funzioni che si possono spegnere
+    cedi_domanda: bool = True  # chi parte prende la domanda rimasta in attesa
+    riprova_in_cammino: bool = True  # domanda dei 10 minuti rimandata se qualcuno è per strada
+    passa_a_no_box: bool = True  # tasto «Passa a No Box» quando il Totale viene inserito a mano
 
 
 @dataclass
@@ -390,6 +394,8 @@ class Motore:
 
     def _cedi_totale(self, frase: str, nome: str) -> None:
         """Chi parte prende la domanda sul Totale rimasta in attesa."""
+        if not self.imp.cedi_domanda:
+            return
         if self.s.box_risposta:
             d = self.s.box_descrizione.split(SEP)
             servizio_r = self.s.box_notifica
@@ -852,7 +858,7 @@ class Motore:
             and fase in ("esci_attesa", "entra_attesa")
             and self.s.rimettere_totale
         ):
-            if self.in_cammino(escludi_box=chi):
+            if self.imp.riprova_in_cammino and self.in_cammino(escludi_box=chi):
                 self._avvia(ATTESA + chi, self.imp.attesa)
             else:
                 self._notifica(
@@ -1050,7 +1056,7 @@ class Motore:
             and fase in ("esci_attesa", "entra_attesa")
             and self._antifurto() == DISINSERITO
         ):
-            if self.in_cammino(escludi_casa=True):
+            if self.imp.riprova_in_cammino and self.in_cammino(escludi_casa=True):
                 self._avvia(CASA, self.imp.attesa)
             elif ha_telefono:
                 self._notifica(
@@ -1206,20 +1212,17 @@ class Motore:
                 if a["tipo"] == "box":
                     q = self.persona(a["persona"])
                     testa = f"Totale inserito da {nome}" if nome and nome != a["nome"] else "Totale inserito"
+                    dati: dict[str, Any] = {"tag": "box", "push": {"interruption-level": "time-sensitive"}}
+                    if self.imp.passa_a_no_box:
+                        dati["actions"] = [
+                            {"action": f"BOX_NOBOX_{q.chiave.upper()}", "title": "Passa a No Box"},
+                            {"action": "BOX_IGNORA", "title": "Ignora"},
+                        ]
                     self._notifica(
                         q.servizio,
                         f"{testa}: il tuo box è armato.",
                         titolo="Totale inserito",
-                        dati=self._con_url(
-                            {
-                                "tag": "box",
-                                "push": {"interruption-level": "time-sensitive"},
-                                "actions": [
-                                    {"action": f"BOX_NOBOX_{q.chiave.upper()}", "title": "Passa a No Box"},
-                                    {"action": "BOX_IGNORA", "title": "Ignora"},
-                                ],
-                            }
-                        ),
+                        dati=self._con_url(dati),
                     )
                 elif self.s.casa_notifica not in ("", "unknown", "unavailable"):
                     self._notifica(
@@ -1262,3 +1265,47 @@ class Motore:
     def descrizione_box(self, chiave: str) -> str:
         g = self.s.box[chiave]
         return f"{g.cosa}{SEP}{g.ora}" if g.cosa and g.ora else ""
+
+    def fotografia(self) -> dict[str, Any]:
+        """Tutto lo stato dei giri, per il pannello."""
+        s = self.s
+        persone = []
+        for p in self.imp.persone:
+            g = s.box[p.chiave]
+            persone.append(
+                {
+                    "chiave": p.chiave,
+                    "nome": p.nome,
+                    "fase": g.fase,
+                    "cosa": g.cosa,
+                    "ora": g.ora,
+                    "scade": s.scadenze.get(ATTESA + p.chiave),
+                    "luce_scade": s.scadenze.get(LUCE + p.chiave),
+                    "a_casa": self.amb.stato(p.persona) == "home",
+                }
+            )
+        d = s.box_descrizione.split(SEP)
+        cd = s.casa_descrizione.split(SEP)
+        return {
+            "persone": persone,
+            "box": self.fase_box(),
+            "domanda_box": {
+                "attiva": s.box_risposta,
+                "nome": d[0] if len(d) == 3 else "",
+                "cosa": d[1] if len(d) == 3 else "",
+                "ora": d[2] if len(d) == 3 else "",
+                "scade": s.scadenze.get(RISPOSTA_BOX),
+                "in_conferma": self._conferma is not None,
+            },
+            "casa": {
+                "fase": s.casa_fase,
+                "nome": cd[0] if len(cd) == 3 else "",
+                "cosa": cd[1] if len(cd) == 3 else "",
+                "ora": cd[2] if len(cd) == 3 else "",
+                "scade": s.scadenze.get(CASA),
+            },
+            "sospeso": s.sospeso,
+            "rimettere_totale": s.rimettere_totale,
+            "in_cammino": [a["testo"] for a in self.in_cammino()],
+            "antifurto": self._antifurto(),
+        }

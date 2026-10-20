@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from custom_components.giri.motore import Impostazioni, Motore, Persona
@@ -12,7 +12,7 @@ class CasaFinta:
     """Ambiente ed esecutore insieme: stati in un dizionario, azioni in una lista."""
 
     def __init__(self) -> None:
-        self.ora = datetime(2026, 10, 10, 10, 0, tzinfo=timezone.utc)
+        self.ora = datetime(2026, 10, 10, 10, 0, tzinfo=UTC)
         self.stati: dict[str, str] = {
             "alarm_control_panel.casa": "armed_away",
             "person.anna": "home",

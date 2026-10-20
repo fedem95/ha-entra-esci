@@ -57,6 +57,20 @@ PREDEFINITI_TEMPI = {
     CONF_FINESTRA: 60,
 }
 
+# Funzioni che si possono spegnere (accese = come i giri YAML del 15/10)
+CONF_CEDI = "cedi_domanda"
+CONF_RIPROVA = "riprova_in_cammino"
+CONF_NOBOX = "passa_a_no_box"
+
+PREDEFINITI_OPZIONI = {
+    CONF_CEDI: True,
+    CONF_RIPROVA: True,
+    CONF_NOBOX: True,
+}
+
+PANNELLO_URL = "entra-esci"
+PANNELLO_STATICO = "/giri_statico"
+
 # Osservazione: gli script e le automazioni YAML che oggi fanno i giri
 CONF_OSS_BOX_ESCI = "oss_box_esci"
 CONF_OSS_BOX_ENTRA = "oss_box_entra"

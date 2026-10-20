@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import custom_components
 import pytest
+
+import custom_components
 
 # La libreria di prova importa già la sua cartella custom_components: le si affianca quella del repo
 custom_components.__path__.insert(0, str(Path(__file__).resolve().parent.parent / "custom_components"))

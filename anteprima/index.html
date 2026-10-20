@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anteprima pannello Entra/Esci</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+  :root {
+    --primary-color: #03a9f4; --text-primary-color: #fff; --primary-background-color: #fafafa;
+    --secondary-background-color: #eeeeee; --card-background-color: #fff; --primary-text-color: #212121;
+    --secondary-text-color: #727272; --disabled-text-color: #bdbdbd; --divider-color: rgba(0,0,0,.12);
+    --success-color: #43a047; --error-color: #db4437; --warning-color: #ffa600; --info-color: #039be5;
+    --ha-card-border-radius: 16px; --app-header-background-color: #fafafa; --app-header-text-color: #212121;
+  }
+  :root.scuro {
+    --primary-background-color: #111111; --secondary-background-color: #202020; --card-background-color: #1c1c1c;
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --disabled-text-color: #6f6f6f;
+    --divider-color: rgba(225,225,225,.12); --app-header-background-color: #111111; --app-header-text-color: #e1e1e1;
+  }
+  body { margin: 0; font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--primary-background-color); }
+  .comandi { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: #263238; color: #fff; font: 13px system-ui; }
+  .comandi button { font: inherit; border: 0; border-radius: 6px; padding: 5px 9px; background: #37474f; color: #fff; cursor: pointer; }
+  .comandi button.si { background: #0288d1; }
+  .comandi span { align-self: center; opacity: .7; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div class="comandi" id="comandi"></div>
+<giri-pannello id="pannello"></giri-pannello>
+<script>
+  // Elementi di Home Assistant che il pannello usa, finti
+  class FintaIcona extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    connectedCallback() { this._disegna(); }
+    attributeChangedCallback() { this._disegna(); }
+    _disegna() {
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const nome = (this.getAttribute("icon") || "").replace("mdi:", "");
+      this.shadowRoot.innerHTML = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+        <i class="mdi mdi-${nome}" style="font-size: var(--mdc-icon-size, 24px); line-height: 1; display: inline-block"></i>`;
+      this.style.display = "inline-flex";
+    }
+  }
+  customElements.define("ha-icon", FintaIcona);
+  class FintoMenu extends HTMLElement {
+    connectedCallback() { this.innerHTML = `<ha-icon icon="mdi:menu"></ha-icon>`; this.style.cssText = "display:inline-flex;padding:8px;cursor:pointer"; }
+  }
+  customElements.define("ha-menu-button", FintoMenu);
+</script>
+<script src="../custom_components/giri/pannello/giri-pannello.js"></script>
+<script>
+  const adesso = () => Date.now() / 1000;
+  const persone = (fa, fb) => [
+    { chiave: "anna", nome: "Anna", fase: "nessuna", cosa: "", ora: "", scade: null, luce_scade: null, a_casa: true, ...fa },
+    { chiave: "bruno", nome: "Bruno", fase: "nessuna", cosa: "", ora: "", scade: null, luce_scade: null, a_casa: false, ...fb },
+  ];
+  const base = () => ({
+    modalita: "osservazione", osservazione: true, adesso: adesso(),
+    persone: persone(), box: "nessuna",
+    domanda_box: { attiva: false, nome: "", cosa: "", ora: "", scade: null, in_conferma: false },
+    casa: { fase: "nessuna", nome: "", cosa: "", ora: "", scade: null },
+    sospeso: false, rimettere_totale: false, in_cammino: [], antifurto: "armed_away",
+    tempi: { attesa_minuti: 10, risposta_minuti: 30, luce_lunga_minuti: 30, dopo_porta_secondi: 15, conferma_secondi: 20, era_totale_secondi: 180, finestra_comando_secondi: 60 },
+    opzioni: { cedi_domanda: true, riprova_in_cammino: true, passa_a_no_box: true },
+    diario: "input_text.diario",
+    confronto: { dal: adesso() - 3 * 86400, concordi: 214, solo_giri: 0, solo_yaml: 0, ultime: [] },
+  });
+  const t = (min) => adesso() + min * 60;
+  const SCENARI = {
+    "Riposo": () => base(),
+    "Esce Anna, rientra Bruno": () => ({ ...base(), box: "in_corso", antifurto: "armed_home", rimettere_totale: true,
+      persone: persone({ fase: "esci_aperto", cosa: "Uscita in macchina", ora: "10:15", a_casa: false },
+        { fase: "entra_attesa", cosa: "Rientro in macchina", ora: "10:16", scade: t(8.5) }),
+      in_cammino: ["Anna sta uscendo in macchina", "Bruno sta rientrando in macchina"],
+    }),
+    "Domanda in attesa": () => ({ ...base(), box: "risposta", antifurto: "armed_home",
+      domanda_box: { attiva: true, nome: "Bruno", cosa: "Rientro in macchina", ora: "18:41", scade: t(23), in_conferma: false },
+    }),
+    "Due giri + a piedi": () => ({ ...base(), box: "in_corso", antifurto: "disarmed", rimettere_totale: true, sospeso: true,
+      persone: persone({ fase: "entra_attesa", cosa: "Rientro in macchina", ora: "20:01", scade: t(7.2), a_casa: false }),
+      casa: { fase: "entra_dentro", nome: "Bruno", cosa: "Rientro a piedi", ora: "20:03", scade: null },
+      in_cammino: ["Anna sta rientrando in macchina", "Bruno sta rientrando a piedi"],
+    }),
+    "A piedi: domanda": () => ({ ...base(), antifurto: "disarmed",
+      casa: { fase: "risposta", nome: "Anna", cosa: "Uscita a piedi", ora: "10:53", scade: t(28) },
+    }),
+    "Differenze": () => ({ ...base(), confronto: { dal: adesso() - 5 * 86400, concordi: 380, solo_giri: 1, solo_yaml: 2, ultime: [
+      { t: adesso() - 3600 * 5, esito: "solo_yaml", testo: "light.turn_off light.luce_garage" },
+      { t: adesso() - 3600 * 5 + 2, esito: "solo_giri", testo: "mobile_app_telefono_anna: «Casa» Box richiuso. Bruno sta rientrando in macchina: non rimettere il Totale, la domanda arriverà a Bruno." },
+      { t: adesso() - 3600 * 30, esito: "solo_yaml", testo: "diario: Anna — Anna · Uscita in macchina delle 08:31 → box mai aperto" },
+    ] } }),
+    "Modalità attiva": () => ({ ...base(), modalita: "attiva", osservazione: false, box: "in_corso", antifurto: "armed_home", rimettere_totale: true,
+      persone: persone({}, { fase: "entra_aperto", cosa: "Rientro in macchina", ora: "19:01", a_casa: false }),
+      in_cammino: ["Bruno sta rientrando in macchina"],
+    }),
+  };
+
+  let scenario = "Esce Anna, rientra Bruno";
+  let ascoltatore = null;
+  const diario = [
+    [5, "Anna · Uscita in macchina delle 10:15 → box richiuso, Totale lasciato a Bruno"],
+    [9, "Bruno · Rientro in macchina delle 10:16 → Totale inserito"],
+    [60, "Diario · Bruno · Antifurto disinserito"],
+    [26 * 60, "Anna · Uscita a piedi delle 08:02 → Totale inserito"],
+  ];
+  const registro = () => [
+    { t: adesso() - 400, testo: "diario: Diario — Bruno · Antifurto disinserito", esito: "concorde" },
+    { t: adesso() - 380, testo: "mobile_app_telefono_bruno: ritira «casa»", esito: "concorde" },
+    { t: adesso() - 379, testo: "lock.open lock.cancelletto", esito: "concorde" },
+    { t: adesso() - 360, testo: "mobile_app_telefono_bruno: «Casa» Sei uscito. Rimetto il Totale? [CASA_TOTALE=Inserisci Totale,CASA_NO=Ignora]", esito: "concorde" },
+    { t: adesso() - 20, testo: "alarm_control_panel: alarm_arm_away", esito: "in_attesa" },
+  ];
+
+  const hass = {
+    connection: {
+      subscribeMessage(cb, msg) {
+        ascoltatore = cb;
+        setTimeout(() => cb(SCENARI[scenario]()), 150);
+        return Promise.resolve(() => { ascoltatore = null; });
+      },
+    },
+    async callWS(msg) {
+      await new Promise((r) => setTimeout(r, 120));
+      if (msg.type === "logbook/get_events")
+        return diario.map(([min, m]) => ({ when: adesso() - min * 60, name: "x", message: m, entity_id: msg.entity_ids[0] })).reverse();
+      if (msg.type === "giri/registro") return { righe: registro() };
+      if (msg.type === "giri/annulla") { scenario = "Riposo"; ascoltatore?.(SCENARI[scenario]()); return null; }
+      if (msg.type === "giri/azzera") { scenario = "Riposo"; ascoltatore?.(SCENARI[scenario]()); return null; }
+      if (msg.type === "giri/imposta") return null;
+      throw new Error(`Comando sconosciuto: ${msg.type}`);
+    },
+  };
+
+  const pannello = document.getElementById("pannello");
+  pannello.narrow = window.innerWidth < 870;
+  pannello.hass = hass;
+
+  const comandi = document.getElementById("comandi");
+  const disegnaComandi = () => {
+    comandi.innerHTML = `<span>Situazione:</span>` + Object.keys(SCENARI).map((n) => `<button class="${n === scenario ? "si" : ""}" data-s="${n}">${n}</button>`).join("")
+      + `<span style="margin-left:8px">Tema:</span><button data-tema="1">${document.documentElement.classList.contains("scuro") ? "Scuro" : "Chiaro"}</button>`;
+  };
+  comandi.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.s) { scenario = b.dataset.s; ascoltatore?.(SCENARI[scenario]()); }
+    if (b.dataset.tema) document.documentElement.classList.toggle("scuro");
+    disegnaComandi();
+  });
+  disegnaComandi();
+</script>
+</body>
+</html>

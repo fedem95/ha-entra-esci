@@ -25,6 +25,7 @@ from .const import (
     CONF_BOX,
     CONF_CANCELLETTO,
     CONF_CASA_CHIUSA,
+    CONF_CEDI,
     CONF_CHIAVE,
     CONF_CONFERMA,
     CONF_DIARIO,
@@ -41,11 +42,13 @@ from .const import (
     CONF_LUCI_BOX,
     CONF_LUCI_CASA,
     CONF_MODALITA,
+    CONF_NOBOX,
     CONF_NOME,
     CONF_OSS_AUTOMAZIONI,
     CONF_PERSONA,
     CONF_PERSONE,
     CONF_PORTA,
+    CONF_RIPROVA,
     CONF_RISPOSTA,
     CONF_SCRIPT_ARRIVO,
     CONF_SCRIPT_FARETTI,
@@ -57,6 +60,7 @@ from .const import (
     DOMAIN,
     MODALITA_ATTIVA,
     MODALITA_OSSERVAZIONE,
+    PREDEFINITI_OPZIONI,
     PREDEFINITI_TEMPI,
     SCRIPT_OSSERVATI,
     TAG_GIRI,
@@ -112,7 +116,17 @@ def impostazioni(entry: ConfigEntry) -> Impostazioni:
         conferma=int(tempi[CONF_CONFERMA]),
         era_totale=int(tempi[CONF_ERA_TOTALE]),
         finestra=int(tempi[CONF_FINESTRA]),
+        cedi_domanda=bool(c.get(CONF_CEDI, PREDEFINITI_OPZIONI[CONF_CEDI])),
+        riprova_in_cammino=bool(c.get(CONF_RIPROVA, PREDEFINITI_OPZIONI[CONF_RIPROVA])),
+        passa_a_no_box=bool(c.get(CONF_NOBOX, PREDEFINITI_OPZIONI[CONF_NOBOX])),
     )
+
+
+def tempi_e_opzioni(entry: ConfigEntry) -> tuple[dict[str, int], dict[str, bool]]:
+    c = {**entry.data, **entry.options}
+    tempi = {k: int(c.get(k, v)) for k, v in PREDEFINITI_TEMPI.items()}
+    opzioni = {k: bool(c.get(k, v)) for k, v in PREDEFINITI_OPZIONI.items()}
+    return tempi, opzioni
 
 
 class AmbienteHA:
@@ -381,6 +395,47 @@ class Giri:
         if registro:
             self.registro.azzera(self._ts())
             self._salva_registro()
+
+    # ----------------------------------------------------------------- pannello
+
+    def fotografia(self) -> dict[str, Any]:
+        """Lo stato completo per il pannello Entra/Esci."""
+        tempi, opzioni = tempi_e_opzioni(self.entry)
+        r = self.registro
+        return {
+            "modalita": self.modalita,
+            "osservazione": self.osservazione,
+            "adesso": self._ts(),
+            **self.motore.fotografia(),
+            "tempi": tempi,
+            "opzioni": opzioni,
+            "diario": self.imp.diario,
+            "confronto": {
+                "dal": r.dal,
+                **r.contatori,
+                "ultime": [
+                    {"t": v["t"], "esito": v["esito"], "testo": v["testo"]} for v in r.ultime_differenze(10)
+                ],
+            },
+        }
+
+    def registro_leggibile(self, ore: float) -> list[dict[str, Any]]:
+        """Il registro delle ultime ore, con le coppie concordi in una riga sola."""
+        voci = self.registro.cerca(self._ts() - ore * 3600)
+        righe = []
+        for v in voci:
+            if v["esito"] == "concorde" and v["fonte"] == "yaml":
+                continue  # la riga la porta la sua compagna dell'integrazione
+            esito = v["esito"] or "in_attesa"
+            righe.append({"t": v["t"], "testo": v["testo"], "esito": esito, "fonte": v["fonte"]})
+        return righe
+
+    async def imposta(self, tempi: dict[str, int], opzioni: dict[str, bool]) -> None:
+        """Nuovi tempi e funzioni: si salvano nelle opzioni e l'integrazione riparte."""
+        nuove = dict(self.entry.options)
+        nuove.update({k: int(v) for k, v in tempi.items() if k in PREDEFINITI_TEMPI})
+        nuove.update({k: bool(v) for k, v in opzioni.items() if k in PREDEFINITI_OPZIONI})
+        self.hass.config_entries.async_update_entry(self.entry, options=nuove)
 
 
 def _iso(ts: float | None) -> str | None:

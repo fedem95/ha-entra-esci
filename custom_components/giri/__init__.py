@@ -8,7 +8,9 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.loader import async_get_integration
 
+from . import pannello
 from .collegamento import Giri
 from .const import DOMAIN, SERVIZIO_AZZERA, SERVIZIO_REGISTRO, SERVIZIO_TASTO, TASTI
 
@@ -66,12 +68,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiriConfigEntry) -> bool
     )
     hass.services.async_register(DOMAIN, SERVIZIO_AZZERA, azzera, schema=SCHEMA_AZZERA)
     hass.services.async_register(DOMAIN, SERVIZIO_TASTO, tasto, schema=SCHEMA_TASTO)
+
+    await pannello.prepara(hass)
+    versione = (await async_get_integration(hass, DOMAIN)).version or "0"
+    await pannello.mostra(hass, str(versione))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GiriConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        pannello.togli(hass)
         await entry.runtime_data.ferma()
         if not [e for e in hass.config_entries.async_loaded_entries(DOMAIN) if e.entry_id != entry.entry_id]:
             for servizio in (SERVIZIO_REGISTRO, SERVIZIO_AZZERA, SERVIZIO_TASTO):
