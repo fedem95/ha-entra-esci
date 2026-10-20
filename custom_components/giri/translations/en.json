@@ -1,0 +1,123 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "La casa",
+        "description": "Le entità che i giri leggono e comandano. In osservazione l'integrazione non comanda niente: registra quello che farebbe.",
+        "data": {
+          "antifurto": "Antifurto",
+          "porta": "Porta d'ingresso",
+          "cancelletto": "Serratura del cancelletto",
+          "luce_garage": "Luce del garage",
+          "luce_tavolo": "Luce del tavolo (Esci e chiudi a piedi)",
+          "led_sala": "Luce di benvenuto al rientro a piedi col buio",
+          "luce_vialetto": "Luce del vialetto",
+          "casa_chiusa": "Sensore «casa chiusa»",
+          "fascia_oraria": "Sensore della fascia oraria",
+          "sole": "Sole",
+          "script_tapparelle_notte": "Script che chiude le tapparelle",
+          "script_apri_casa_arrivo": "Script delle tapparelle al rientro",
+          "script_faretti_vialetto": "Script dei faretti del vialetto",
+          "tapparelle": "Tapparelle da fotografare (Esci e chiudi)",
+          "luci_box": "Luci da spegnere con Esci e chiudi in macchina",
+          "luci_casa": "Luci da spegnere con Esci e chiudi a piedi",
+          "diario": "Entità del diario (righe nel registro)",
+          "url_antifurto": "Pagina da aprire toccando le notifiche (es. /dashboard/home#alarm)",
+          "modalita": "Modalità"
+        }
+      },
+      "persona": {
+        "title": "Una persona",
+        "description": "Chi può premere i tasti dei giri. La persona deve avere un utente collegato.",
+        "data": {
+          "persona": "Persona",
+          "servizio": "Servizio di notifica del suo telefono",
+          "box": "Sensore del suo box",
+          "gps": "Posizione GPS del suo telefono"
+        }
+      },
+      "altra": {
+        "title": "Persone",
+        "menu_options": {
+          "persona": "Aggiungi un'altra persona",
+          "osservazione": "Ho finito"
+        }
+      },
+      "osservazione": {
+        "title": "Giri YAML da osservare",
+        "description": "Gli script e le automazioni che oggi fanno i giri. In osservazione l'integrazione ascolta questi tasti e confronta le sue azioni con quelle dello YAML. Lascia vuoto se non ci sono.",
+        "data": {
+          "oss_box_esci": "Script Box - Esci",
+          "oss_box_entra": "Script Box - Entra",
+          "oss_box_annulla": "Script Box - Annulla",
+          "oss_casa_esci": "Script Casa - Esci",
+          "oss_casa_entra": "Script Casa - Entra",
+          "oss_casa_annulla": "Script Casa - Annulla",
+          "oss_automazioni": "Automazioni dei giri (Box, Casa, diario dell'antifurto)"
+        }
+      }
+    },
+    "error": {
+      "persona_senza_utente": "Questa persona non ha un utente collegato: non si saprebbe chi preme i tasti.",
+      "persona_doppia": "Questa persona c'è già."
+    },
+    "abort": {
+      "already_configured": "Giri è già configurato."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Giri",
+        "data": {
+          "modalita": "Modalità",
+          "url_antifurto": "Pagina da aprire toccando le notifiche",
+          "attesa_minuti": "Minuti di attesa del box o della porta",
+          "risposta_minuti": "Minuti di validità della domanda sul Totale",
+          "luce_lunga_minuti": "Minuti dopo cui spegnere la luce se non esci",
+          "dopo_porta_secondi": "Secondi dopo la porta richiusa prima della domanda",
+          "conferma_secondi": "Secondi di attesa della conferma della centrale",
+          "era_totale_secondi": "Secondi entro cui un disinserimento conta per «Annulla e reimposta»",
+          "finestra_comando_secondi": "Secondi in cui un cambio dell'antifurto è dei giri e non va nel diario"
+        }
+      }
+    }
+  },
+  "selector": {
+    "modalita": {
+      "options": {
+        "osservazione": "Osservazione: registra soltanto",
+        "attiva": "Attiva: comanda la casa"
+      }
+    }
+  },
+  "entity": {},
+  "services": {
+    "registro": {
+      "name": "Registro del confronto",
+      "description": "Le azioni dell'integrazione e dei giri YAML, accoppiate, delle ultime ore.",
+      "fields": {
+        "ore": {"name": "Ore", "description": "Quante ore indietro."},
+        "solo_differenze": {"name": "Solo differenze", "description": "Solo le azioni rimaste spaiate."}
+      }
+    },
+    "azzera": {
+      "name": "Azzera",
+      "description": "Riporta tutti i giri a riposo, senza toccare la casa.",
+      "fields": {
+        "registro": {"name": "Anche il registro", "description": "Svuota anche il registro del confronto."}
+      }
+    },
+    "tasto": {
+      "name": "Tasto",
+      "description": "Un tasto dei giri (solo in modalità attiva).",
+      "fields": {
+        "tasto": {"name": "Tasto", "description": "box_esci, box_entra, box_annulla, casa_esci, casa_entra o casa_annulla."},
+        "chiudi_casa": {"name": "Chiudi anche la casa", "description": "Esci e chiudi."},
+        "forza": {"name": "Apri comunque", "description": "Entra a piedi: apre il cancelletto anche col GPS fuori zona."},
+        "reimposta": {"name": "Reimposta", "description": "Annulla e reimposta."},
+        "persona": {"name": "Persona", "description": "Annulla Box: solo il giro di questa persona."}
+      }
+    }
+  }
+}

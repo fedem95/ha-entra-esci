@@ -1,0 +1,14 @@
+{
+  "domain": "giri",
+  "name": "Giri Entra/Esci",
+  "after_dependencies": ["logbook", "mobile_app", "scene", "script"],
+  "codeowners": ["@fedem95"],
+  "config_flow": true,
+  "documentation": "https://github.com/fedem95/ha-entra-esci",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/fedem95/ha-entra-esci/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
