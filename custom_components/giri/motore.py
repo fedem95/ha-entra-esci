@@ -96,6 +96,8 @@ class Impostazioni:
     conferma: int = 20
     era_totale: int = 180
     finestra: int = 60
+    # input_datetime che altri script (es. Buonanotte) aggiornano prima di comandare l'antifurto
+    segno: str = ""
     # Funzioni che si possono spegnere
     cedi_domanda: bool = True  # chi parte prende la domanda rimasta in attesa
     riprova_in_cammino: bool = True  # domanda dei 10 minuti rimandata se qualcuno è per strada
@@ -814,11 +816,9 @@ class Motore:
         altre_fasi = [f for k, f in fasi.items() if k != chi] if chi else []
         if p:
             g = self.s.box[chi]
-            ha_descr = bool(g.cosa and g.ora)
-            cosa = f"{p.nome}{SEP}{g.cosa} delle {g.ora}" if ha_descr else "Giro box"
-            descrizione = f"{p.nome}{SEP}{g.cosa}{SEP}{g.ora}" if ha_descr else ""
+            cosa = f"{p.nome}{SEP}{g.cosa} delle {g.ora}" if g.cosa and g.ora else "Giro box"
         else:
-            cosa, descrizione = "Giro box", ""
+            cosa = "Giro box"
         dr = self.s.box_descrizione.split(SEP)
         nome_r = dr[0] if len(dr) == 3 else "Box"
         cosa_r = f"{dr[0]}{SEP}{dr[1]} delle {dr[2]}" if len(dr) == 3 else "Giro box"
@@ -839,20 +839,30 @@ class Motore:
             self.s.scenario_all_arrivo = False
             self._ritira(p.servizio, "box")
             self._fase_box(chi, "entra_aperto")
-        elif trigger == "chiuso" and fase == "esci_aperto":
-            self._fase_box(chi, NESSUNA)
-            if not any(f in ("esci_attesa", "esci_aperto", "entra_aperto") for f in altre_fasi):
+        elif trigger == "chiuso" and self._tutti_chiusi() and (aperti := self._giri_aperti(entita, fasi)):
+            # Un giro finisce solo quando tutti i box sono chiusi; due giri aperti finiscono insieme
+            esce = any(fasi[k] == "esci_aperto" for k in aperti)
+            entra = any(fasi[k] == "entra_aperto" for k in aperti)
+            attesa = any(f == "esci_attesa" for k, f in fasi.items() if k not in aperti)
+            if esce and not entra and not attesa:
                 self._luce(False, self.imp.luce_garage)
-            self._fine_totale(
-                "box", p.nome, p.servizio, cosa, True, "Box richiuso.", "box richiuso",
-                "Box richiuso. Rimetto il Totale?", persona=chi, descrizione=descrizione,
-            )
-        elif trigger == "chiuso" and fase == "entra_aperto":
-            self._fase_box(chi, NESSUNA)
-            self._fine_totale(
-                "box", p.nome, p.servizio, cosa, self._antifurto() == NO_BOX, "Box richiuso.",
-                "box richiuso", "Box richiuso. Rimetto il Totale?", persona=chi, descrizione=descrizione,
-            )
+            for k in aperti:
+                pk = self.persona(k)
+                g = self.s.box[k]
+                ha_descr = bool(g.cosa and g.ora)
+                self._fase_box(k, NESSUNA)
+                self._fine_totale(
+                    "box",
+                    pk.nome,
+                    pk.servizio,
+                    f"{pk.nome}{SEP}{g.cosa} delle {g.ora}" if ha_descr else "Giro box",
+                    fasi[k] == "esci_aperto" or self._antifurto() == NO_BOX,
+                    "Box richiuso.",
+                    "box richiuso",
+                    "Box richiuso. Rimetto il Totale?",
+                    persona=k,
+                    descrizione=f"{pk.nome}{SEP}{g.cosa}{SEP}{g.ora}" if ha_descr else "",
+                )
         elif (
             trigger == "attesa_scaduta"
             and fase in ("esci_attesa", "entra_attesa")
@@ -949,6 +959,20 @@ class Motore:
             self.s.rimettere_totale = True
             self._notifica(p.servizio, "No Box inserito: puoi aprire il box.", titolo="Casa", dati={"tag": "box"})
         self._ricalcola_box()
+
+    def _tutti_chiusi(self) -> bool:
+        return all(self.amb.stato(p.box) != "on" for p in self.imp.persone if p.box)
+
+    def _giri_aperti(self, entita: str, fasi: dict[str, str]) -> list[str]:
+        """I giri col box aperto, nell'ordine in cui finiscono: prima le uscite, poi le entrate;
+        a pari tipo per ultimo il proprietario del box appena chiuso (riceve la domanda)."""
+        proprietario = next((p.chiave for p in self.imp.persone if p.box == entita), "")
+        ordine = [p.chiave for p in self.imp.persone if p.chiave != proprietario]
+        if proprietario:
+            ordine.append(proprietario)
+        uscite = [k for k in ordine if fasi.get(k) == "esci_aperto"]
+        entrate = [k for k in ordine if fasi.get(k) == "entra_aperto"]
+        return uscite + entrate
 
     def _ricalcola_box(self) -> None:
         if self.fase_box() == NESSUNA:
@@ -1183,12 +1207,21 @@ class Motore:
             vecchio not in (None, "unavailable", "unknown")
             and nuovo != vecchio
             and nuovo in (TOTALE, NO_BOX, DISINSERITO, ALLARME)
-            and (nuovo == ALLARME or self._ts() - self.s.comando > self.imp.finestra)
+            and (nuovo == ALLARME or self._ts() - max(self.s.comando, self._segno()) > self.imp.finestra)
         ):
             self._diario_antifurto(nuovo, utente)
         if nuovo == TOTALE and self._conferma is not None:
             self._fine_conferma()
         self._cambiato()
+
+    def _segno(self) -> float:
+        """L'ora dell'ultimo comando all'antifurto dato da altri script, se c'è il segno."""
+        if not self.imp.segno:
+            return 0.0
+        try:
+            return float(self.amb.attributo(self.imp.segno, "timestamp") or 0)
+        except (TypeError, ValueError):
+            return 0.0
 
     def _diario_antifurto(self, nuovo: str, utente: str | None) -> None:
         p = self.persona_da_utente(utente)

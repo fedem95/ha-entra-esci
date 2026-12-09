@@ -1,4 +1,4 @@
-# Giri Entra/Esci
+# Admin Panel
 
 Integrazione per Home Assistant che gestisce i «giri» di casa: uscire e rientrare in macchina dal
 box, uscire e rientrare a piedi dalla porta, con l'antifurto in mezzo.
@@ -28,7 +28,7 @@ I testi delle notifiche sono in italiano.
 ## Installazione
 
 HACS → Integrazioni → menu → *Repository personalizzati* → questo repository, categoria
-*Integrazione*. Poi Impostazioni → Dispositivi e servizi → Aggiungi integrazione → **Giri Entra/Esci**.
+*Integrazione*. Poi Impostazioni → Dispositivi e servizi → Aggiungi integrazione → **Admin Panel**.
 
 La configurazione chiede, in tre passi:
 

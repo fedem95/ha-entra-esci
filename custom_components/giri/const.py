@@ -32,6 +32,7 @@ CONF_LUCI_BOX = "luci_box"
 CONF_LUCI_CASA = "luci_casa"
 CONF_DIARIO = "diario"
 CONF_URL = "url_antifurto"
+CONF_SEGNO = "segno_comando"
 
 # Modalità
 CONF_MODALITA = "modalita"

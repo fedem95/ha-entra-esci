@@ -40,7 +40,7 @@ class Base(SensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, giri.entry.entry_id)},
             name="Giri",
-            manufacturer="Giri",
+            manufacturer="Admin Panel",
             model="Entra/Esci",
             entry_type=DeviceEntryType.SERVICE,
         )

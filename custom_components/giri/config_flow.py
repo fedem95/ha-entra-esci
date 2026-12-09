@@ -47,6 +47,7 @@ from .const import (
     CONF_SERVIZIO,
     CONF_SOLE,
     CONF_TAPPARELLE,
+    CONF_SEGNO,
     CONF_URL,
     DOMAIN,
     MODALITA_ATTIVA,
@@ -95,6 +96,7 @@ def _schema_casa(d: dict[str, Any]) -> vol.Schema:
             opt(CONF_LUCI_CASA): _entita("light", True),
             vol.Required(CONF_DIARIO, default=d.get(CONF_DIARIO, vol.UNDEFINED)): EntitySelector(),
             opt(CONF_URL): TextSelector(),
+            opt(CONF_SEGNO): _entita("input_datetime"),
             vol.Required(CONF_MODALITA, default=d.get(CONF_MODALITA, MODALITA_OSSERVAZIONE)): _modalita(),
         }
     )
@@ -161,7 +163,7 @@ class GiriConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_osservazione(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._dati.update(user_input)
-            return self.async_create_entry(title="Giri", data=self._dati)
+            return self.async_create_entry(title="Admin Panel", data=self._dati)
         schema = {vol.Optional(k): _entita("script") for k in SCRIPT_OSSERVATI}
         schema[vol.Optional(CONF_OSS_AUTOMAZIONI)] = _entita("automation", True)
         return self.async_show_form(step_id="osservazione", data_schema=vol.Schema(schema))
@@ -177,6 +179,9 @@ class GiriOptionsFlow(OptionsFlow):
         schema: dict[Any, Any] = {
             vol.Required(CONF_MODALITA, default=attuali.get(CONF_MODALITA, MODALITA_OSSERVAZIONE)): _modalita(),
             vol.Optional(CONF_URL, description={"suggested_value": attuali.get(CONF_URL)}): TextSelector(),
+            vol.Optional(CONF_SEGNO, description={"suggested_value": attuali.get(CONF_SEGNO)}): _entita(
+                "input_datetime"
+            ),
         }
         for chiave, predefinito in PREDEFINITI_TEMPI.items():
             schema[vol.Required(chiave, default=attuali.get(chiave, predefinito))] = NumberSelector(

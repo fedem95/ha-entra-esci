@@ -43,7 +43,7 @@ async def prepara(hass: HomeAssistant) -> None:
 
 
 async def mostra(hass: HomeAssistant, versione: str) -> None:
-    """La voce «Entra/Esci» nel menu laterale (solo amministratori)."""
+    """La voce «Admin Panel» nel menu laterale (solo amministratori)."""
     if "frontend" not in hass.config.components or getattr(hass, "http", None) is None:
         return
     from homeassistant.components import panel_custom
@@ -53,7 +53,7 @@ async def mostra(hass: HomeAssistant, versione: str) -> None:
         webcomponent_name="giri-pannello",
         frontend_url_path=PANNELLO_URL,
         module_url=f"{PANNELLO_STATICO}/{FILE_JS}?v={versione}",
-        sidebar_title="Entra/Esci",
+        sidebar_title="Admin Panel",
         sidebar_icon="mdi:home-switch-outline",
         require_admin=True,
         config={},

@@ -204,7 +204,7 @@ class GiriPannello extends HTMLElement {
     this._v = { registro: false, soloDiff: false, azzera: false, azzeraRegistro: false, bozze: null, errore: "", messaggio: "" };
     this._firme = {};
     this.shadowRoot.innerHTML = `<style>${STILE}</style>
-      <div class="barra"><span id="menu"></span><div class="titolo">Entra/Esci</div><span id="chip"></span></div>
+      <div class="barra"><span id="menu"></span><div class="titolo">Admin Panel</div><span id="chip"></span></div>
       <main>
         <div id="nota"></div>
         <h2>Adesso</h2><div id="adesso" class="griglia"><div class="caricamento">Carico lo stato dei giri…</div></div>

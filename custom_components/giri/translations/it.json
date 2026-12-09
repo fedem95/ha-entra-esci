@@ -23,6 +23,7 @@
           "luci_casa": "Luci da spegnere con Esci e chiudi a piedi",
           "diario": "Entità del diario (righe nel registro)",
           "url_antifurto": "Pagina da aprire toccando le notifiche (es. /dashboard/home#alarm)",
+          "segno_comando": "Segno dei comandi di altri script (input_datetime): un cambio dell'antifurto subito dopo non va nel diario",
           "modalita": "Modalità"
         }
       },
@@ -62,16 +63,17 @@
       "persona_doppia": "Questa persona c'è già."
     },
     "abort": {
-      "already_configured": "Giri è già configurato."
+      "already_configured": "Admin Panel è già configurato."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Giri",
+        "title": "Admin Panel",
         "data": {
           "modalita": "Modalità",
           "url_antifurto": "Pagina da aprire toccando le notifiche",
+          "segno_comando": "Segno dei comandi di altri script (input_datetime): un cambio dell'antifurto subito dopo non va nel diario",
           "attesa_minuti": "Minuti di attesa del box o della porta",
           "risposta_minuti": "Minuti di validità della domanda sul Totale",
           "luce_lunga_minuti": "Minuti dopo cui spegnere la luce se non esci",
