@@ -398,6 +398,8 @@ class Motore:
         """Chi parte prende la domanda sul Totale rimasta in attesa."""
         if not self.imp.cedi_domanda:
             return
+        # «Federico sta uscendo in macchina» → «poi uscita in macchina», per chi cede a sé stesso
+        seguito = frase.replace(f"{nome} sta uscendo", "poi uscita").replace(f"{nome} sta rientrando", "poi rientro")
         if self.s.box_risposta:
             d = self.s.box_descrizione.split(SEP)
             servizio_r = self.s.box_notifica
@@ -412,7 +414,8 @@ class Motore:
                         titolo="Casa",
                         dati={"tag": "box_avviso"},
                     )
-            self._diario(d[0], f"{cosa_r} → box richiuso, Totale lasciato a {nome}")
+            esito = seguito if d[0] == nome else f"Totale lasciato a {nome}"
+            self._diario(d[0], f"{cosa_r} → box richiuso, {esito}")
             self.s.box_risposta = False
             self.s.sospeso = True
         if self.s.casa_fase == "risposta":
@@ -429,7 +432,8 @@ class Motore:
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
-            self._diario(d[0], f"{cosa_r} → Totale lasciato a {nome}")
+            esito = seguito if d[0] == nome else f"Totale lasciato a {nome}"
+            self._diario(d[0], f"{cosa_r} → {esito}")
             self._fase_casa(NESSUNA)
             self.s.casa_chiudi = False
             self.s.casa_vuota = False

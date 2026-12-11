@@ -160,3 +160,30 @@ def test_senza_segno_configurato_la_riga_si_scrive() -> None:
     casa.stati["alarm_control_panel.casa"] = "armed_away"
     m.antifurto_cambiato("armed_away", "disarmed", "u-anna")
     assert casa.notifiche("logbook.log") == ["Anna · Totale inserito"]
+
+
+def _diario(casa: CasaFinta) -> list[str]:
+    return [d["message"] for dom, srv, d in casa.azioni if (dom, srv) == ("logbook", "log")]
+
+
+def test_domanda_ceduta_a_se_stessi_dice_cosa_e_successo() -> None:
+    """Il caso del 10/12: rientro con No Box, box richiuso, poi esce di nuovo senza rispondere."""
+    m, casa = _motore()
+    m.box_entra("u-anna")
+    _box(m, casa, "binary_sensor.box_anna", "on")
+    _box(m, casa, "binary_sensor.box_anna", "off")
+    assert m.fase_box() == "risposta"
+    casa.ora += timedelta(minutes=15)
+    m.box_esci("u-anna")
+    assert "Anna · Rientro in macchina delle 10:00 → box richiuso, poi uscita in macchina" in _diario(casa)
+    assert not any("lasciato" in t for t in _diario(casa))
+
+
+def test_domanda_ceduta_a_un_altro_resta_lasciato_a() -> None:
+    m, casa = _motore()
+    m.box_entra("u-anna")
+    _box(m, casa, "binary_sensor.box_anna", "on")
+    _box(m, casa, "binary_sensor.box_anna", "off")
+    casa.ora += timedelta(minutes=15)
+    m.box_esci("u-bruno")
+    assert "Anna · Rientro in macchina delle 10:00 → box richiuso, Totale lasciato a Bruno" in _diario(casa)

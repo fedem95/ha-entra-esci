@@ -162,6 +162,7 @@ const STILE = `
   .voce:first-child { border-top: none; }
   .voce .quando { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .voce .testo { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+  .voce.in-corso .testo { color: var(--secondary-text-color); font-style: italic; }
   .voce .esito { grid-column: 2; display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 12px; }
   .filtri { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
   .filtri button { padding: 6px 12px; font-size: 13px; border-radius: 999px; }
@@ -240,12 +241,17 @@ class GiriPannello extends HTMLElement {
       this.shadowRoot.getElementById("menu").appendChild(this._menu);
     }
     this._orologio = setInterval(() => this._ticchetta(), 1000);
+    this._visibile = () => {
+      if (document.visibilityState === "visible") this._caricaDiario();
+    };
+    document.addEventListener("visibilitychange", this._visibile);
     if (this._hass && !this._iscrizione) this._collega();
   }
 
   disconnectedCallback() {
     clearInterval(this._orologio);
     clearInterval(this._ricaricaDiario);
+    document.removeEventListener("visibilitychange", this._visibile);
     if (this._iscrizione) {
       this._iscrizione.then((annulla) => annulla()).catch(() => {});
       this._iscrizione = null;
@@ -491,12 +497,31 @@ class GiriPannello extends HTMLElement {
       <span class="esito"><span class="punto ${colore}"></span>${esc(nome)}</span></div>`;
   }
 
+  // I giri non ancora finiti: la loro riga nel diario arriva solo alla fine.
+  _giriInCorso() {
+    const d = this._dati;
+    if (!d) return [];
+    const voci = d.persone
+      .filter((p) => p.fase !== "nessuna")
+      .map((p) => [p.ora, `${p.nome} · ${p.cosa} delle ${p.ora} → in corso`]);
+    const db = d.domanda_box;
+    if (db.attiva) voci.push([db.ora, `${db.nome} · ${db.cosa} delle ${db.ora} → box richiuso, aspetta la risposta sul Totale`]);
+    const c = d.casa;
+    if (c.fase !== "nessuna")
+      voci.push([c.ora, `${c.nome} · ${c.cosa} delle ${c.ora} → ${c.fase === "risposta" ? "aspetta la risposta sul Totale" : "in corso"}`]);
+    return voci.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  }
+
   _htmlDiario() {
     const r = this._diario;
     if (r === null) return `<div class="carta vuoto">Carico…</div>`;
     if (r.errore) return `<div class="carta"><div class="avviso">${esc(r.errore)}</div></div>`;
-    if (!r.length) return `<div class="carta vuoto">Nessuna riga negli ultimi due giorni.</div>`;
-    return `<div class="carta"><div class="elenco">${r
+    const inCorso = this._giriInCorso().map(
+      ([quando, testo]) => `<div class="voce in-corso"><span class="quando">${esc(quando)}</span>
+          <span class="testo">${esc(testo)}</span></div>`
+    );
+    if (!r.length && !inCorso.length) return `<div class="carta vuoto">Nessuna riga negli ultimi due giorni.</div>`;
+    return `<div class="carta"><div class="elenco">${inCorso.join("")}${r
       .map(
         (v) => `<div class="voce"><span class="quando">${giorno(v.when) === "oggi" ? "" : `${giorno(v.when)} `}${ora(v.when)}</span>
           <span class="testo">${esc(v.message)}</span></div>`
