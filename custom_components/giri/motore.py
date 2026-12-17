@@ -503,6 +503,7 @@ class Motore:
         self._fase_box(p.chiave, "esci_attesa")
         self._avvia(ATTESA + p.chiave, self.imp.attesa)
         self._cambiato()
+        self._gia_aperto(p)
 
     def box_entra(self, utente: str | None) -> None:
         p = self.persona_da_utente(utente)
@@ -546,6 +547,13 @@ class Motore:
         self._fase_box(p.chiave, "entra_attesa")
         self._avvia(ATTESA + p.chiave, self.imp.attesa)
         self._cambiato()
+        self._gia_aperto(p)
+
+    def _gia_aperto(self, p: Persona) -> None:
+        """Box già aperto quando si preme (caso del 17/12): il giro parte da «box aperto»,
+        come se il box si fosse aperto adesso. Prima restava ad aspettare un'apertura già avvenuta."""
+        if p.box and self.amb.stato(p.box) == "on":
+            self._evento_box("aperto", entita=p.box)
 
     def box_annulla(
         self,
@@ -867,6 +875,16 @@ class Motore:
                     persona=k,
                     descrizione=f"{pk.nome}{SEP}{g.cosa}{SEP}{g.ora}" if ha_descr else "",
                 )
+        elif (
+            trigger == "attesa_scaduta"
+            and fase in ("esci_attesa", "entra_attesa")
+            and self._antifurto() == TOTALE
+        ):
+            # Totale già inserito (caso del 17/12): niente domanda, il giro si chiude
+            if fase == "esci_attesa" and not any(f in ("esci_aperto", "entra_aperto") for f in altre_fasi):
+                self._luce(False, self.imp.luce_garage)
+            self._diario(p.nome, f"{cosa} → box mai aperto, Totale già inserito")
+            self._fase_box(chi, NESSUNA)
         elif (
             trigger == "attesa_scaduta"
             and fase in ("esci_attesa", "entra_attesa")
