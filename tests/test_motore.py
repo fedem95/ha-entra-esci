@@ -97,10 +97,10 @@ def test_due_uscite_la_domanda_va_all_ultima() -> None:
         _box(m, casa, box, "on")
     _box(m, casa, "binary_sensor.box_anna", "off")
     # Il box di Bruno è ancora aperto: nessuno ha finito
-    assert not any("Totale" in t for t in casa.notifiche("notify.telefono_anna") if "Box richiuso" in t)
+    assert not any("Box richiuso" in t for t in casa.notifiche("notify.telefono_anna"))
     assert casa.stati["light.garage"] == "on"
     _box(m, casa, "binary_sensor.box_bruno", "off")
-    assert any("non rimettere il Totale" in t for t in casa.notifiche("notify.telefono_anna"))
+    assert any("la domanda arriverà a Bruno" in t for t in casa.notifiche("notify.telefono_anna"))
     assert "Box richiuso. Rimetto il Totale?" in casa.notifiche("notify.telefono_bruno")
     assert casa.stati["light.garage"] == "off"
     assert "Box richiuso. Rimetto il Totale?" not in casa.notifiche("notify.telefono_anna")

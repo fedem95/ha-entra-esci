@@ -344,9 +344,12 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"{inizio} {altri[0]['testo']}: non rimettere il Totale, la domanda arriverà a {altri[0]['nome']}.",
-                        titolo="Casa",
-                        dati={"tag": "box_avviso" if tipo == "box" else "casa"},
+                        f"{inizio} {altri[0]['testo']}: la domanda arriverà a {altri[0]['nome']}.",
+                        titolo="Non rimettere il Totale",
+                        dati={
+                            "tag": "box_avviso" if tipo == "box" else "casa",
+                            "push": {"interruption-level": "time-sensitive"},
+                        },
                     )
                 self._diario(nome, f"{cosa} → {esito}, Totale lasciato a {altri[0]['nome']}")
             else:
