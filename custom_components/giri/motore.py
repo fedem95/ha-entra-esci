@@ -324,7 +324,6 @@ class Motore:
         servizio: str,
         cosa: str,
         vuole: bool,
-        inizio: str,
         esito: str,
         domanda: str,
         persona: str = "",
@@ -344,7 +343,7 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"{inizio} {altri[0]['testo']}: la domanda arriverà a {altri[0]['nome']}.",
+                        f"{altri[0]['testo']}.",
                         titolo="Non rimettere il Totale",
                         dati={
                             "tag": "box_avviso" if tipo == "box" else "casa",
@@ -413,7 +412,7 @@ class Motore:
                 if d[0] != nome:
                     self._notifica(
                         servizio_r,
-                        f"{frase}: la domanda sul Totale arriverà a {nome}.",
+                        f"{frase}. Non rimettere il Totale.",
                         titolo="Casa",
                         dati={"tag": "box_avviso"},
                     )
@@ -431,7 +430,7 @@ class Motore:
                 if d[0] != nome:
                     self._notifica(
                         servizio_r,
-                        f"{frase}: la domanda sul Totale arriverà a {nome}.",
+                        f"{frase}. Non rimettere il Totale.",
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -492,14 +491,14 @@ class Motore:
             anche = "Anche " if fa.startswith("esci") else ""
             self._notifica(
                 q.servizio,
-                f"{anche}{nome} sta uscendo in macchina. Non rimettere il Totale: la domanda arriva a chi finisce per ultimo.",
+                f"{anche}{nome} sta uscendo in macchina. Non rimettere il Totale.",
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
             verbo = "sta uscendo" if fa.startswith("esci") else "sta rientrando"
             self._notifica(
                 p.servizio,
-                f"{q.nome} {verbo} in macchina. Non rimettere il Totale: la domanda arriva a chi finisce per ultimo.",
+                f"{q.nome} {verbo} in macchina. Non rimettere il Totale.",
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
@@ -536,14 +535,14 @@ class Motore:
                 continue
             self._notifica(
                 q.servizio,
-                f"{nome} sta rientrando in macchina. Non rimettere il Totale: la domanda arriva a chi finisce per ultimo.",
+                f"{nome} sta rientrando in macchina. Non rimettere il Totale.",
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
             verbo = "sta uscendo" if fa.startswith("esci") else "sta rientrando"
             self._notifica(
                 p.servizio,
-                f"{q.nome} {verbo} in macchina. Non rimettere il Totale: la domanda arriva a chi finisce per ultimo.",
+                f"{q.nome} {verbo} in macchina. Non rimettere il Totale.",
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
@@ -872,7 +871,6 @@ class Motore:
                     pk.servizio,
                     f"{pk.nome}{SEP}{g.cosa} delle {g.ora}" if ha_descr else "Giro box",
                     fasi[k] == "esci_aperto" or self._antifurto() == NO_BOX,
-                    "Box richiuso.",
                     "box richiuso",
                     "Box richiuso. Rimetto il Totale?",
                     persona=k,
@@ -898,7 +896,7 @@ class Motore:
             else:
                 self._notifica(
                     p.servizio,
-                    "Sono passati 10 minuti e il box non si è aperto: è ancora disinserito. Rimetto il Totale?",
+                    "Il box non si è aperto. Rimetto il Totale?",
                     titolo="Box non aperto",
                     dati=self._con_url(
                         {
@@ -932,7 +930,7 @@ class Motore:
                 if ha_telefono_r:
                     self._notifica(
                         servizio_r,
-                        f"Non inserisco il Totale: {altri[0]['testo']}. La domanda arriverà a {altri[0]['nome']}.",
+                        f"Totale non inserito: {altri[0]['testo']}.",
                         titolo="Casa",
                         dati={"tag": "box"},
                     )
@@ -958,7 +956,7 @@ class Motore:
             if altri:
                 self._notifica(
                     p.servizio,
-                    f"Non inserisco il Totale: {altri[0]['testo']}. La domanda arriverà a chi finisce per ultimo.",
+                    f"Totale non inserito: {altri[0]['testo']}.",
                     titolo="Casa",
                     dati={"tag": "box"},
                 )
@@ -1078,8 +1076,7 @@ class Motore:
             self._avvia(CASA, self.imp.dopo_porta)
         elif trigger == "scaduto" and fase == "esci_uscito":
             self._fine_totale(
-                "casa", diario_nome, servizio, diario_cosa, True, "Sei uscito.", "uscito",
-                "Sei uscito. Rimetto il Totale?",
+                "casa", diario_nome, servizio, diario_cosa, True, "uscito", "Rimetto il Totale?",
             )
         elif trigger == "aperta" and fase == "entra_attesa":
             self._ferma(CASA)
@@ -1097,8 +1094,7 @@ class Motore:
                 self._fase_casa(NESSUNA)
         elif trigger == "chiusa" and fase == "entra_dentro":
             self._fine_totale(
-                "casa", diario_nome, servizio, diario_cosa, sera, "Sei entrato.", "entrato",
-                "Sei entrato. Rimetto il Totale?",
+                "casa", diario_nome, servizio, diario_cosa, sera, "entrato", "Rimetto il Totale?",
             )
         elif (
             trigger == "scaduto"
@@ -1110,8 +1106,8 @@ class Motore:
             elif ha_telefono:
                 self._notifica(
                     servizio,
-                    "Sono passati 10 minuti e la porta non si è aperta: l'antifurto è spento. Rimetto il Totale?",
-                    titolo="Non sei uscito?" if fase == "esci_attesa" else "Porta non aperta",
+                    "L'antifurto è disinserito. Rimetto il Totale?",
+                    titolo="Porta non aperta",
                     dati=self._con_url(
                         {
                             "tag": "casa",
@@ -1140,7 +1136,7 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"Non inserisco il Totale: {altri[0]['testo']}. La domanda arriverà a {altri[0]['nome']}.",
+                        f"Totale non inserito: {altri[0]['testo']}.",
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -1161,7 +1157,7 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"Non inserisco il Totale: {altri[0]['testo']}. La domanda arriverà a chi finisce per ultimo.",
+                        f"Totale non inserito: {altri[0]['testo']}.",
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -1294,10 +1290,10 @@ class Motore:
             altri_non_io = [a for a in altri if a["nome"] != nome]
             if p and altri_non_io:
                 a0 = altri_non_io[0]
-                armato = "il box è armato" if a0["tipo"] == "box" else "il giardino è armato"
+                armato = "il suo box è armato" if a0["tipo"] == "box" else "il giardino è armato"
                 self._notifica(
                     p.servizio,
-                    f"{a0['testo']}: con il Totale inserito {armato}.",
+                    f"{a0['testo']} e {armato}.",
                     titolo="Attenzione",
                     dati={"tag": "totale_avviso"},
                 )

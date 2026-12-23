@@ -6,8 +6,8 @@ box, uscire e rientrare a piedi dalla porta, con l'antifurto in mezzo.
 - **Box per persona.** Ognuno ha il suo giro: se due persone escono o rientrano insieme, il secondo
   tasto non cancella il primo. Un box che si apre va al giro del suo proprietario se è in attesa,
   altrimenti a quello dell'altra persona (uscire in due con una macchina sola funziona).
-- **Il Totale lo propone chi finisce per ultimo.** Chi finisce prima riceve un avviso («Bruno sta
-  rientrando in macchina: non rimettere il Totale, la domanda arriverà a Bruno»); se intanto parte un
+- **Il Totale lo propone chi finisce per ultimo.** Chi finisce prima riceve un avviso («Non rimettere il
+  Totale»: «Bruno sta rientrando in macchina.»); se intanto parte un
   altro giro, la domanda passa a lui.
 - **Il Totale lo inserisce sempre una persona**, rispondendo alla notifica: l'integrazione chiede e
   basta. Alla risposta aspetta la conferma della centrale prima di dire «Totale inserito».

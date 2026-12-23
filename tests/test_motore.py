@@ -100,7 +100,7 @@ def test_due_uscite_la_domanda_va_all_ultima() -> None:
     assert not any("Box richiuso" in t for t in casa.notifiche("notify.telefono_anna"))
     assert casa.stati["light.garage"] == "on"
     _box(m, casa, "binary_sensor.box_bruno", "off")
-    assert any("la domanda arriverà a Bruno" in t for t in casa.notifiche("notify.telefono_anna"))
+    assert "Bruno sta uscendo in macchina." in casa.notifiche("notify.telefono_anna")
     assert "Box richiuso. Rimetto il Totale?" in casa.notifiche("notify.telefono_bruno")
     assert casa.stati["light.garage"] == "off"
     assert "Box richiuso. Rimetto il Totale?" not in casa.notifiche("notify.telefono_anna")
