@@ -10,16 +10,19 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    AVVISO_YAML,
     CONF_ANTIFURTO,
     CONF_ATTESA,
     CONF_BOX,
@@ -55,8 +58,10 @@ from .const import (
     CONF_SCRIPT_TAPPARELLE,
     CONF_SERVIZIO,
     CONF_SOLE,
+    CONF_SPECCHIO,
     CONF_TAPPARELLE,
     CONF_SEGNO,
+    CONF_TESTI,
     CONF_URL,
     DOMAIN,
     MODALITA_ATTIVA,
@@ -68,12 +73,23 @@ from .const import (
 )
 from .motore import Impostazioni, Motore, Persona
 from .registro import Registro
+from .specchio import Specchio
 
 _LOGGER = logging.getLogger(__name__)
 
 SEGNALE = f"{DOMAIN}_aggiornato"
 EVENTO_AUTOMAZIONE = "automation_triggered"
 EVENTO_RISPOSTA = "mobile_app_notification_action"
+TEMPO_CHIUSURA = 10  # secondi: quanto aspettare i comandi in coda prima di ricaricarsi
+TEMPO_AZIONE = 30  # secondi: un servizio che non risponde non deve bloccare i giri
+
+
+class CambioRifiutato(Exception):
+    """La modalità non si può cambiare adesso; ``motivo`` è la chiave del messaggio."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
 
 
 def impostazioni(entry: ConfigEntry) -> Impostazioni:
@@ -87,29 +103,29 @@ def impostazioni(entry: ConfigEntry) -> Impostazioni:
                 nome=p[CONF_NOME],
                 persona=p[CONF_PERSONA],
                 servizio=p[CONF_SERVIZIO],
-                box=p.get(CONF_BOX, ""),
-                gps=p.get(CONF_GPS, ""),
+                box=p.get(CONF_BOX) or "",
+                gps=p.get(CONF_GPS) or "",
             )
             for p in c[CONF_PERSONE]
         ],
         antifurto=c[CONF_ANTIFURTO],
         porta=c[CONF_PORTA],
-        cancelletto=c.get(CONF_CANCELLETTO, ""),
-        luce_garage=c.get(CONF_LUCE_GARAGE, ""),
-        luce_tavolo=c.get(CONF_LUCE_TAVOLO, ""),
-        led_sala=c.get(CONF_LED_SALA, ""),
-        luce_vialetto=c.get(CONF_LUCE_VIALETTO, ""),
-        casa_chiusa=c.get(CONF_CASA_CHIUSA, ""),
-        fascia=c.get(CONF_FASCIA, ""),
-        sole=c.get(CONF_SOLE, "sun.sun"),
-        script_tapparelle=c.get(CONF_SCRIPT_TAPPARELLE, ""),
-        script_arrivo=c.get(CONF_SCRIPT_ARRIVO, ""),
-        script_faretti=c.get(CONF_SCRIPT_FARETTI, ""),
-        tapparelle=list(c.get(CONF_TAPPARELLE, [])),
-        luci_box=list(c.get(CONF_LUCI_BOX, [])),
-        luci_casa=list(c.get(CONF_LUCI_CASA, [])),
-        diario=c.get(CONF_DIARIO, ""),
-        url=c.get(CONF_URL, ""),
+        cancelletto=c.get(CONF_CANCELLETTO) or "",
+        luce_garage=c.get(CONF_LUCE_GARAGE) or "",
+        luce_tavolo=c.get(CONF_LUCE_TAVOLO) or "",
+        led_sala=c.get(CONF_LED_SALA) or "",
+        luce_vialetto=c.get(CONF_LUCE_VIALETTO) or "",
+        casa_chiusa=c.get(CONF_CASA_CHIUSA) or "",
+        fascia=c.get(CONF_FASCIA) or "",
+        sole=c.get(CONF_SOLE, "sun.sun") or "",
+        script_tapparelle=c.get(CONF_SCRIPT_TAPPARELLE) or "",
+        script_arrivo=c.get(CONF_SCRIPT_ARRIVO) or "",
+        script_faretti=c.get(CONF_SCRIPT_FARETTI) or "",
+        tapparelle=list(c.get(CONF_TAPPARELLE) or []),
+        luci_box=list(c.get(CONF_LUCI_BOX) or []),
+        luci_casa=list(c.get(CONF_LUCI_CASA) or []),
+        diario=c.get(CONF_DIARIO) or "",
+        url=c.get(CONF_URL) or "",
         segno=c.get(CONF_SEGNO) or "",
         attesa=int(tempi[CONF_ATTESA]) * 60,
         risposta=int(tempi[CONF_RISPOSTA]) * 60,
@@ -121,6 +137,7 @@ def impostazioni(entry: ConfigEntry) -> Impostazioni:
         cedi_domanda=bool(c.get(CONF_CEDI, PREDEFINITI_OPZIONI[CONF_CEDI])),
         riprova_in_cammino=bool(c.get(CONF_RIPROVA, PREDEFINITI_OPZIONI[CONF_RIPROVA])),
         passa_a_no_box=bool(c.get(CONF_NOBOX, PREDEFINITI_OPZIONI[CONF_NOBOX])),
+        testi=dict(c.get(CONF_TESTI) or {}),
     )
 
 
@@ -170,15 +187,20 @@ class Giri:
         self._store_registro: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.registro")
         self._annulla: list[CALLBACK_TYPE] = []
         self._sveglia: CALLBACK_TYPE | None = None
-        self._coda: asyncio.Queue[tuple[str, str, dict[str, Any]]] = asyncio.Queue()
+        self._partito = False
+        self._coda: asyncio.Queue[tuple[str, str, dict[str, Any], dict[str, Any]]] = asyncio.Queue()
+        self.specchio = (
+            Specchio(hass, self.motore)
+            if self.modalita == MODALITA_ATTIVA and c.get(CONF_SPECCHIO, False)
+            else None
+        )
         self._lavoratore: asyncio.Task | None = None
         self._contesti_giri: dict[str, float] = {}
-        self._contesti_miei: set[str] = set()
         # Osservazione: quale script YAML corrisponde a quale tasto
         self._script_osservati = {
             c[k].removeprefix("script."): tasto for k, tasto in SCRIPT_OSSERVATI.items() if c.get(k)
         }
-        self._automazioni_osservate = set(c.get(CONF_OSS_AUTOMAZIONI, []))
+        self._automazioni_osservate = set(c.get(CONF_OSS_AUTOMAZIONI) or [])
         luci = {self.imp.luce_garage, self.imp.luce_tavolo, self.imp.led_sala}
         luci |= set(self.imp.luci_box) | set(self.imp.luci_casa)
         self._luci = {x for x in luci if x}
@@ -207,13 +229,35 @@ class Giri:
             self._annulla.append(hass.bus.async_listen(EVENT_CALL_SERVICE, self._chiamata))
             self._annulla.append(hass.bus.async_listen(EVENTO_AUTOMAZIONE, self._automazione))
         else:
+            self.registro.lascia_in_sospeso()
             self._lavoratore = hass.async_create_background_task(self._esegui_coda(), f"{DOMAIN}_esecutore")
+            if self._automazioni_osservate:
+                self._annulla.append(
+                    async_track_state_change_event(hass, list(self._automazioni_osservate), self._controlla_yaml)
+                )
+            self._controlla_yaml()
+            if self.specchio:
+                self.specchio.aggiorna()
         self._annulla.append(
             async_track_time_interval(hass, self._ogni_minuto, timedelta(seconds=30))
         )
+        self._annulla.append(async_at_started(hass, self._parti))
+
+    @callback
+    def _parti(self, _hass: HomeAssistant) -> None:
+        """Le scadenze passate durante un riavvio aspettano che Home Assistant sia pronto: prima,
+        notifiche e centrale potrebbero non esserci ancora."""
+        self._partito = True
         self._programma()
 
     async def ferma(self) -> None:
+        if self._lavoratore:
+            # Salvando la configurazione i comandi già decisi si finiscono, non si perdono
+            try:
+                async with asyncio.timeout(TEMPO_CHIUSURA):
+                    await self._coda.join()
+            except TimeoutError:
+                _LOGGER.warning("Giri: fermata con comandi ancora in coda")
         for annulla in self._annulla:
             annulla()
         self._annulla.clear()
@@ -222,6 +266,7 @@ class Giri:
             self._sveglia = None
         if self._lavoratore:
             self._lavoratore.cancel()
+        ir.async_delete_issue(self.hass, DOMAIN, AVVISO_YAML)
         await self._store_stato.async_save(self.motore.s.esporta())
         await self._store_registro.async_save(self.registro.esporta())
 
@@ -234,6 +279,8 @@ class Giri:
     def _cambiato(self) -> None:
         self._store_stato.async_delay_save(self.motore.s.esporta, 2)
         self._programma()
+        if self.specchio:
+            self.specchio.aggiorna()
         async_dispatcher_send(self.hass, f"{SEGNALE}_{self.entry.entry_id}")
 
     def _salva_registro(self) -> None:
@@ -247,7 +294,7 @@ class Giri:
             self._sveglia()
             self._sveglia = None
         prossima = self.motore.prossima_scadenza()
-        if prossima is None:
+        if prossima is None or not self._partito:
             return
         quando = dt_util.utc_from_timestamp(max(prossima, self._ts()))
         self._sveglia = async_track_point_in_utc_time(self.hass, self._svegliati, quando)
@@ -272,20 +319,29 @@ class Giri:
 
     def servizio(self, dominio: str, servizio: str, dati: dict[str, Any]) -> None:
         """Il motore vuole fare qualcosa: si registra sempre, si esegue solo in modalità attiva."""
-        self.registro.aggiungi("giri", dominio, servizio, dati, self._ts())
+        voce = self.registro.aggiungi(
+            "giri", dominio, servizio, dati, self._ts(), confronta=self.osservazione
+        )
         self._salva_registro()
         if not self.osservazione:
-            self._coda.put_nowait((dominio, servizio, dati))
+            self._coda.put_nowait((dominio, servizio, dati, voce))
 
     async def _esegui_coda(self) -> None:
+        """Una azione alla volta, nell'ordine del motore. Se una non riesce si passa alla prossima,
+        come con continue_on_error negli script, e nel registro resta «non riuscita»."""
         while True:
-            dominio, servizio, dati = await self._coda.get()
-            contesto = Context()
-            self._contesti_miei.add(contesto.id)
+            dominio, servizio, dati, voce = await self._coda.get()
             try:
-                await self.hass.services.async_call(dominio, servizio, dati, blocking=True, context=contesto)
-            except Exception:  # noqa: BLE001 - come continue_on_error negli script
+                async with asyncio.timeout(TEMPO_AZIONE):
+                    await self.hass.services.async_call(
+                        dominio, servizio, dati, blocking=True, context=Context()
+                    )
+            except Exception:  # noqa: BLE001
                 _LOGGER.warning("Giri: %s.%s non riuscito", dominio, servizio, exc_info=True)
+                voce["esito"] = "fallita"
+                self._salva_registro()
+            finally:
+                self._coda.task_done()
 
     # ------------------------------------------------------------------ eventi
 
@@ -356,6 +412,61 @@ class Giri:
             return bool(entita) and set(entita) <= self._script_esterni
         return False
 
+    # ---------------------------------------------------------------- modalità
+
+    def yaml_accese(self) -> list[str]:
+        """Le automazioni dei vecchi giri ancora accese."""
+        return sorted(e for e in self._automazioni_osservate if self.hass.states.is_state(e, "on"))
+
+    @callback
+    def _controlla_yaml(self, _event: Event | None = None) -> None:
+        """In modalità attiva le automazioni dei vecchi giri devono restare spente, altrimenti ogni
+        azione si farebbe due volte: se una si riaccende compare un avviso nelle Riparazioni."""
+        accese = self.yaml_accese()
+        if accese:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                AVVISO_YAML,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=AVVISO_YAML,
+                translation_placeholders={"automazioni": ", ".join(accese)},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, AVVISO_YAML)
+        async_dispatcher_send(self.hass, f"{SEGNALE}_{self.entry.entry_id}")
+
+    async def prepara_modalita(self, nuova: str) -> None:
+        """Prima di cambiare modalità: a giri fermi, e con le automazioni dei vecchi giri spente
+        (modalità attiva) o riaccese (osservazione)."""
+        if nuova == self.modalita:
+            return
+        if not self.motore.fermo() or not self._coda.empty():
+            raise CambioRifiutato("giro_in_corso")
+        automazioni = [e for e in self._automazioni_osservate if self.hass.states.get(e) is not None]
+        if not automazioni:
+            return
+        attiva = nuova == MODALITA_ATTIVA
+        try:
+            await self.hass.services.async_call(
+                "automation",
+                "turn_off" if attiva else "turn_on",
+                {"entity_id": automazioni},
+                blocking=True,
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Giri: automazioni dei vecchi giri non cambiate", exc_info=True)
+            raise CambioRifiutato("yaml_non_cambiato") from err
+        if bool(self.yaml_accese()) == attiva:
+            raise CambioRifiutato("yaml_non_cambiato")
+
+    async def cambia_modalita(self, nuova: str, specchio: bool) -> None:
+        await self.prepara_modalita(nuova)
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, CONF_MODALITA: nuova, CONF_SPECCHIO: specchio}
+        )
+
     # ------------------------------------------------------------------- tasti
 
     @callback
@@ -401,7 +512,7 @@ class Giri:
     # ----------------------------------------------------------------- pannello
 
     def fotografia(self) -> dict[str, Any]:
-        """Lo stato completo per il pannello Entra/Esci."""
+        """Lo stato completo per il pannello."""
         tempi, opzioni = tempi_e_opzioni(self.entry)
         r = self.registro
         return {
@@ -412,6 +523,9 @@ class Giri:
             "tempi": tempi,
             "opzioni": opzioni,
             "diario": self.imp.diario,
+            "specchio": bool({**self.entry.data, **self.entry.options}.get(CONF_SPECCHIO, False)),
+            "vecchi_giri": bool(self._automazioni_osservate or self._script_osservati),
+            "yaml_accese": [] if self.osservazione else self.yaml_accese(),
             "confronto": {
                 "dal": r.dal,
                 **r.contatori,
@@ -444,4 +558,4 @@ def _iso(ts: float | None) -> str | None:
     return dt_util.as_local(dt_util.utc_from_timestamp(ts)).isoformat(timespec="seconds") if ts else None
 
 
-__all__ = ["Giri", "SEGNALE", "MODALITA_OSSERVAZIONE"]
+__all__ = ["CambioRifiutato", "Giri", "SEGNALE", "MODALITA_OSSERVAZIONE"]

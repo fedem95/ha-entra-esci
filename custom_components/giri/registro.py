@@ -92,7 +92,17 @@ class Registro:
 
     # Registrazione
 
-    def aggiungi(self, fonte: str, dominio: str, servizio: str, dati: dict[str, Any], adesso: float) -> dict[str, Any]:
+    def aggiungi(
+        self,
+        fonte: str,
+        dominio: str,
+        servizio: str,
+        dati: dict[str, Any],
+        adesso: float,
+        confronta: bool = True,
+    ) -> dict[str, Any]:
+        """Una riga nel registro. Con ``confronta`` falso (modalità attiva) non c'è uno YAML con cui
+        confrontarsi: l'azione è semplicemente «eseguita» e i contatori restano fermi."""
         chiave, testo = firma(dominio, servizio, dati)
         if self.dal is None:
             self.dal = adesso
@@ -102,10 +112,13 @@ class Registro:
             "fonte": fonte,
             "firma": chiave,
             "testo": testo,
-            "esito": None,
+            "esito": None if confronta else "eseguita",
             "con": None,
         }
         self._prossimo += 1
+        if not confronta:
+            self.voci.append(voce)
+            return voce
         altra = "yaml" if fonte == "giri" else "giri"
         for v in self.voci:
             if (
@@ -130,6 +143,13 @@ class Registro:
                 self.contatori[v["esito"]] += 1
                 nuove.append(v)
         return nuove
+
+    def lascia_in_sospeso(self) -> None:
+        """Passando alla modalità attiva il confronto si ferma: quello che aspettava una coppia non
+        è una differenza."""
+        for v in self.voci:
+            if v["esito"] is None:
+                v["esito"] = "eseguita"
 
     def pota(self, adesso: float) -> None:
         limite = adesso - GIORNI * 86400

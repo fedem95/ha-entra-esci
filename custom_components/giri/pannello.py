@@ -1,4 +1,4 @@
-"""Pannello Entra/Esci: la pagina nel menu laterale e i comandi websocket che usa."""
+"""Admin Panel: la pagina nel menu laterale e i comandi websocket che usa."""
 
 from __future__ import annotations
 
@@ -11,10 +11,23 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .collegamento import SEGNALE, Giri
-from .const import DOMAIN, PANNELLO_STATICO, PANNELLO_URL, PREDEFINITI_OPZIONI, PREDEFINITI_TEMPI
+from .collegamento import SEGNALE, CambioRifiutato, Giri
+from .const import (
+    DOMAIN,
+    MODALITA_ATTIVA,
+    MODALITA_OSSERVAZIONE,
+    PANNELLO_STATICO,
+    PANNELLO_URL,
+    PREDEFINITI_OPZIONI,
+    PREDEFINITI_TEMPI,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+RIFIUTI = {
+    "giro_in_corso": "C'è un giro in corso o una domanda aperta: riprova quando tutti hanno finito",
+    "yaml_non_cambiato": "Non sono riuscito a spegnere o riaccendere le automazioni dei vecchi giri: non ho cambiato niente",
+}
 
 CARTELLA = Path(__file__).parent / "pannello"
 FILE_JS = "giri-pannello.js"
@@ -32,7 +45,7 @@ async def prepara(hass: HomeAssistant) -> None:
     if hass.data.get(_PRONTO):
         return
     hass.data[_PRONTO] = True
-    for comando in (ws_iscriviti, ws_registro, ws_azzera, ws_annulla, ws_imposta):
+    for comando in (ws_iscriviti, ws_registro, ws_azzera, ws_annulla, ws_imposta, ws_modalita):
         websocket_api.async_register_command(hass, comando)
     if getattr(hass, "http", None) is not None:
         from homeassistant.components.http import StaticPathConfig
@@ -47,6 +60,10 @@ async def mostra(hass: HomeAssistant, versione: str) -> None:
     if "frontend" not in hass.config.components or getattr(hass, "http", None) is None:
         return
     from homeassistant.components import panel_custom
+    from homeassistant.components.frontend import DATA_PANELS
+
+    if PANNELLO_URL in hass.data.get(DATA_PANELS, {}):
+        return  # rimasta al suo posto durante una ricarica
 
     await panel_custom.async_register_panel(
         hass,
@@ -170,4 +187,26 @@ async def ws_imposta(hass: HomeAssistant, connection: websocket_api.ActiveConnec
         )
         return
     await giri.imposta(msg["tempi"], msg["opzioni"])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "giri/modalita",
+        vol.Required("modalita"): vol.In([MODALITA_OSSERVAZIONE, MODALITA_ATTIVA]),
+        vol.Required("specchio"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_modalita(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    giri = _giri(hass)
+    if giri is None:
+        _manca(connection, msg)
+        return
+    try:
+        await giri.cambia_modalita(msg["modalita"], msg["specchio"])
+    except CambioRifiutato as err:
+        connection.send_error(msg["id"], err.motivo, RIFIUTI[err.motivo])
+        return
     connection.send_result(msg["id"])

@@ -13,32 +13,29 @@ box, uscire e rientrare a piedi dalla porta, con l'antifurto in mezzo.
   basta. Alla risposta aspetta la conferma della centrale prima di dire «Totale inserito».
 - **Diario** di ogni giro, una riga con l'esito, sull'entità che scegli.
 
-I testi delle notifiche sono in italiano.
+Tutto si cambia dalla configurazione, anche dopo: entità, persone, tempi e testi delle notifiche. I
+testi predefiniti sono in italiano.
+
+**[Guida completa](GUIDA.md)**: installazione, tasti della dashboard, come si svolge un giro,
+personalizzazione, passaggio da giri fatti in YAML, problemi comuni.
 
 ## Modalità
 
-- **Osservazione** (predefinita): l'integrazione non comanda niente. Ascolta gli stessi tasti,
-  sensori e risposte di un sistema di giri già esistente (script e automazioni YAML), registra
-  quello che *avrebbe* fatto e lo confronta con quello che lo YAML ha fatto davvero. Il sensore
-  **Differenze** conta le azioni rimaste spaiate; il servizio `giri.registro` restituisce il
-  registro completo. Serve a far girare l'integrazione accanto al vecchio sistema finché i due non
-  coincidono.
 - **Attiva**: l'integrazione comanda la casa. I tasti della dashboard chiamano `giri.tasto`.
+- **Osservazione**: per chi ha già un sistema di giri in YAML. L'integrazione non comanda niente:
+  ascolta gli stessi tasti, registra quello che *avrebbe* fatto e lo confronta con quello che lo YAML
+  ha fatto davvero. Quando i due coincidono si passa alla modalità attiva dal pannello, e da lì si può
+  tornare indietro.
+
+In modalità attiva l'integrazione può tenere aggiornati gli aiutanti dei vecchi giri, così le card che
+li leggono continuano a funzionare.
 
 ## Installazione
 
-HACS → Integrazioni → menu → *Repository personalizzati* → questo repository, categoria
-*Integrazione*. Poi Impostazioni → Dispositivi e servizi → Aggiungi integrazione → **Admin Panel**.
+HACS → menu → *Repository personalizzati* → questo repository, categoria *Integrazione*. Riavvia, poi
+Impostazioni → Dispositivi e servizi → Aggiungi integrazione → **Admin Panel**.
 
-La configurazione chiede, in tre passi:
-
-1. **La casa:** antifurto, porta, cancelletto, luci, script esterni (tapparelle, arrivo, vialetto),
-   le entità da fotografare per «Annulla e reimposta», l'entità del diario, la modalità.
-2. **Le persone**, una alla volta: persona (con utente collegato), servizio di notifica del telefono,
-   sensore del box, GPS del telefono.
-3. **Osservazione:** gli script e le automazioni YAML che oggi fanno i giri, se ci sono.
-
-Tempi (10 minuti di attesa, 30 di validità della domanda, ecc.) e modalità si cambiano dalle opzioni.
+Per cominciare bastano l'antifurto, il sensore della porta e una persona con un utente collegato.
 
 ## Entità
 
@@ -47,7 +44,7 @@ Tempi (10 minuti di attesa, 30 di validità della domanda, ecc.) e modalità si 
 | `sensor.giri_box_<persona>` | fase del giro Box di quella persona | `descrizione`, `scade` |
 | `sensor.giri_box` | `nessuna` / `in_corso` / `risposta` | `domanda`, `scade`, `totale_in_sospeso`, `in_cammino` |
 | `sensor.giri_casa` | fase del giro a piedi | `descrizione`, `scade` |
-| `sensor.giri_differenze` | azioni spaiate in osservazione | contatori, ultime differenze |
+| `sensor.giri_differenze` | azioni spaiate in osservazione | `modalita`, contatori, ultime differenze |
 
 ## Servizi
 

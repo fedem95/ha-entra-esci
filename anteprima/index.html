@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Anteprima pannello Entra/Esci</title>
+<title>Anteprima Admin Panel</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
 <style>
   :root {
@@ -63,7 +63,7 @@
     sospeso: false, rimettere_totale: false, in_cammino: [], antifurto: "armed_away",
     tempi: { attesa_minuti: 10, risposta_minuti: 30, luce_lunga_minuti: 30, dopo_porta_secondi: 15, conferma_secondi: 20, era_totale_secondi: 180, finestra_comando_secondi: 60 },
     opzioni: { cedi_domanda: true, riprova_in_cammino: true, passa_a_no_box: true },
-    diario: "input_text.diario",
+    diario: "input_text.diario", specchio: false, vecchi_giri: true, yaml_accese: [],
     confronto: { dal: adesso() - 3 * 86400, concordi: 214, solo_giri: 0, solo_yaml: 0, ultime: [] },
   });
   const t = (min) => adesso() + min * 60;
@@ -94,6 +94,10 @@
       persone: persone({}, { fase: "entra_aperto", cosa: "Rientro in macchina", ora: "19:01", a_casa: false }),
       in_cammino: ["Bruno sta rientrando in macchina"],
     }),
+    "Attiva, a riposo": () => ({ ...base(), modalita: "attiva", osservazione: false, specchio: true }),
+    "Attiva, YAML acceso": () => ({ ...base(), modalita: "attiva", osservazione: false, specchio: true, yaml_accese: ["automation.vecchi_giri"] }),
+    "Attiva, senza YAML né diario": () => ({ ...base(), modalita: "attiva", osservazione: false, vecchi_giri: false, diario: "",
+      confronto: { dal: null, concordi: 0, solo_giri: 0, solo_yaml: 0, ultime: [] } }),
   };
 
   let scenario = "Esce Anna, rientra Bruno";
@@ -124,7 +128,16 @@
       await new Promise((r) => setTimeout(r, 120));
       if (msg.type === "logbook/get_events")
         return diario.map(([min, m]) => ({ when: adesso() - min * 60, name: "x", message: m, entity_id: msg.entity_ids[0] })).reverse();
-      if (msg.type === "giri/registro") return { righe: registro() };
+      if (msg.type === "giri/registro") {
+        if (SCENARI[scenario]().osservazione) return { righe: registro() };
+        return { righe: registro().map((r, i) => ({ ...r, esito: i === 2 ? "fallita" : "eseguita" })) };
+      }
+      if (msg.type === "giri/modalita") {
+        scenario = msg.modalita === "attiva" ? "Attiva, a riposo" : "Riposo";
+        ascoltatore?.(SCENARI[scenario]());
+        disegnaComandi();
+        return null;
+      }
       if (msg.type === "giri/annulla") { scenario = "Riposo"; ascoltatore?.(SCENARI[scenario]()); return null; }
       if (msg.type === "giri/azzera") { scenario = "Riposo"; ascoltatore?.(SCENARI[scenario]()); return null; }
       if (msg.type === "giri/imposta") return null;

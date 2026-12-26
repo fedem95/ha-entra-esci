@@ -3,58 +3,100 @@
     "step": {
       "user": {
         "title": "La casa",
-        "description": "Le entità che i giri leggono e comandano. In osservazione l'integrazione non comanda niente: registra quello che farebbe.",
+        "description": "Solo l'indispensabile. Cancelletto, tapparelle e altre luci si aggiungono dopo, se servono.",
         "data": {
           "antifurto": "Antifurto",
-          "porta": "Porta d'ingresso",
-          "cancelletto": "Serratura del cancelletto",
+          "porta": "Sensore della porta d'ingresso",
           "luce_garage": "Luce del garage",
-          "luce_tavolo": "Luce del tavolo (Esci e chiudi a piedi)",
-          "led_sala": "Luce di benvenuto al rientro a piedi col buio",
-          "luce_vialetto": "Luce del vialetto",
-          "casa_chiusa": "Sensore «casa chiusa»",
-          "fascia_oraria": "Sensore della fascia oraria",
-          "sole": "Sole",
-          "script_tapparelle_notte": "Script che chiude le tapparelle",
-          "script_apri_casa_arrivo": "Script delle tapparelle al rientro",
-          "script_faretti_vialetto": "Script dei faretti del vialetto",
-          "tapparelle": "Tapparelle da fotografare (Esci e chiudi)",
-          "luci_box": "Luci da spegnere con Esci e chiudi in macchina",
-          "luci_casa": "Luci da spegnere con Esci e chiudi a piedi",
-          "diario": "Entità del diario (righe nel registro)",
-          "url_antifurto": "Pagina da aprire toccando le notifiche (es. /dashboard/home#alarm)",
-          "segno_comando": "Segno dei comandi di altri script (input_datetime): un cambio dell'antifurto subito dopo non va nel diario",
-          "modalita": "Modalità"
+          "diario": "Diario",
+          "url_antifurto": "Pagina da aprire toccando le notifiche"
+        },
+        "data_description": {
+          "porta": "Serve ai giri a piedi: acceso vuol dire porta aperta.",
+          "luce_garage": "Si accende quando esci o rientri in macchina e si spegne da sola.",
+          "diario": "Un aiutante di testo vuoto: nel suo registro finisce una riga per ogni giro.",
+          "url_antifurto": "Per esempio /dashboard/home#alarm"
         }
       },
       "persona": {
         "title": "Una persona",
-        "description": "Chi può premere i tasti dei giri. La persona deve avere un utente collegato.",
+        "description": "Chi può premere i tasti dei giri.",
         "data": {
           "persona": "Persona",
-          "servizio": "Servizio di notifica del suo telefono",
+          "servizio": "Notifiche del suo telefono",
           "box": "Sensore del suo box",
-          "gps": "Posizione GPS del suo telefono"
+          "gps": "Posizione del suo telefono"
+        },
+        "data_description": {
+          "persona": "Deve avere un utente collegato: è così che si sa chi preme i tasti.",
+          "box": "Acceso vuol dire box aperto.",
+          "gps": "Il cancelletto si apre al rientro solo se il telefono risulta a casa."
         }
       },
-      "altra": {
-        "title": "Persone",
+      "altro": {
+        "title": "Quasi fatto",
+        "description": "Aggiungi quello che manca, poi scegli come cominciare. Tutto si può cambiare anche dopo.",
         "menu_options": {
           "persona": "Aggiungi un'altra persona",
-          "osservazione": "Ho finito"
+          "facoltative": "Cancelletto, tapparelle e altre luci",
+          "attiva": "Comincia subito",
+          "osservazione": "Ho già dei giri YAML: prima confronta"
+        },
+        "menu_option_descriptions": {
+          "attiva": "L'integrazione comanda la casa quando premi i tasti.",
+          "osservazione": "L'integrazione guarda e registra, ma non comanda niente."
+        }
+      },
+      "facoltative": {
+        "title": "Cancelletto, tapparelle e altre luci",
+        "description": "Tutto facoltativo: quello che lasci vuoto non viene usato.",
+        "data": {
+          "cancelletto": "Serratura del cancelletto",
+          "luce_vialetto": "Luce del vialetto",
+          "script_faretti_vialetto": "Script dei faretti del vialetto",
+          "led_sala": "Luce di benvenuto",
+          "luce_tavolo": "Luce che resta accesa finché esci",
+          "casa_chiusa": "Sensore «casa chiusa»",
+          "script_tapparelle_notte": "Script che chiude le tapparelle",
+          "script_apri_casa_arrivo": "Script del rientro",
+          "tapparelle": "Tapparelle da ricordare",
+          "luci_box": "Luci da spegnere uscendo in macchina",
+          "luci_casa": "Luci da spegnere uscendo a piedi",
+          "fascia_oraria": "Sensore della fascia oraria",
+          "sole": "Sole",
+          "segno_comando": "Segno dei comandi di altri script"
+        },
+        "data_description": {
+          "cancelletto": "Si apre quando esci a piedi e quando rientri vicino a casa.",
+          "luce_vialetto": "Serve solo a sapere se è già accesa.",
+          "script_faretti_vialetto": "Parte al rientro a piedi, se è buio e la luce qui sopra è spenta.",
+          "led_sala": "Si accende al rientro a piedi, se è buio.",
+          "luce_tavolo": "Con «Esci e chiudi» a piedi: si spegne alla porta richiusa.",
+          "casa_chiusa": "Acceso = tapparelle già giù, quindi non si toccano.",
+          "script_tapparelle_notte": "Parte con «Esci e chiudi».",
+          "script_apri_casa_arrivo": "Parte quando si apre il box o la porta. Riceve casa_vuota (vero o falso) e servizio (il telefono di chi rientra).",
+          "tapparelle": "«Annulla e reimposta» le riporta com'erano prima di «Esci e chiudi».",
+          "luci_box": "Con «Esci e chiudi».",
+          "luci_casa": "Con «Esci e chiudi».",
+          "fascia_oraria": "Se vale «sera» o «notte», al rientro a piedi arriva la domanda sul Totale.",
+          "sole": "Serve a sapere se è buio.",
+          "segno_comando": "Una data e ora che i tuoi script aggiornano prima di comandare l'antifurto: quel cambio non finisce due volte nel diario."
         }
       },
       "osservazione": {
         "title": "Giri YAML da osservare",
-        "description": "Gli script e le automazioni che oggi fanno i giri. In osservazione l'integrazione ascolta questi tasti e confronta le sue azioni con quelle dello YAML. Lascia vuoto se non ci sono.",
+        "description": "Gli script e le automazioni che oggi fanno i giri. In osservazione l'integrazione ascolta gli stessi tasti e confronta le sue azioni con quelle dello YAML, senza comandare niente.",
         "data": {
-          "oss_box_esci": "Script Box - Esci",
-          "oss_box_entra": "Script Box - Entra",
-          "oss_box_annulla": "Script Box - Annulla",
-          "oss_casa_esci": "Script Casa - Esci",
-          "oss_casa_entra": "Script Casa - Entra",
-          "oss_casa_annulla": "Script Casa - Annulla",
-          "oss_automazioni": "Automazioni dei giri (Box, Casa, diario dell'antifurto)"
+          "oss_box_esci": "Script Esci in macchina",
+          "oss_box_entra": "Script Entra in macchina",
+          "oss_box_annulla": "Script Annulla del giro in macchina",
+          "oss_casa_esci": "Script Esci a piedi",
+          "oss_casa_entra": "Script Entra a piedi",
+          "oss_casa_annulla": "Script Annulla del giro a piedi",
+          "oss_automazioni": "Automazioni dei vecchi giri"
+        },
+        "data_description": {
+          "oss_automazioni": "Passando alla modalità attiva si spengono, tornando in osservazione si riaccendono."
         }
       }
     },
@@ -70,22 +112,209 @@
     "step": {
       "init": {
         "title": "Admin Panel",
+        "description": "Che cosa vuoi cambiare?",
+        "menu_options": {
+          "casa": "Casa",
+          "facoltative": "Cancelletto, tapparelle e altre luci",
+          "persone": "Persone",
+          "tempi": "Tempi e funzioni",
+          "testi": "Testi delle notifiche",
+          "osservati": "Vecchi giri YAML",
+          "modalita": "Modalità"
+        }
+      },
+      "casa": {
+        "title": "La casa",
+        "data": {
+          "antifurto": "Antifurto",
+          "porta": "Sensore della porta d'ingresso",
+          "luce_garage": "Luce del garage",
+          "diario": "Diario",
+          "url_antifurto": "Pagina da aprire toccando le notifiche"
+        },
+        "data_description": {
+          "porta": "Serve ai giri a piedi: acceso vuol dire porta aperta.",
+          "luce_garage": "Si accende quando esci o rientri in macchina e si spegne da sola.",
+          "diario": "Un aiutante di testo vuoto: nel suo registro finisce una riga per ogni giro.",
+          "url_antifurto": "Per esempio /dashboard/home#alarm"
+        }
+      },
+      "facoltative": {
+        "title": "Cancelletto, tapparelle e altre luci",
+        "description": "Tutto facoltativo: quello che lasci vuoto non viene usato.",
+        "data": {
+          "cancelletto": "Serratura del cancelletto",
+          "luce_vialetto": "Luce del vialetto",
+          "script_faretti_vialetto": "Script dei faretti del vialetto",
+          "led_sala": "Luce di benvenuto",
+          "luce_tavolo": "Luce che resta accesa finché esci",
+          "casa_chiusa": "Sensore «casa chiusa»",
+          "script_tapparelle_notte": "Script che chiude le tapparelle",
+          "script_apri_casa_arrivo": "Script del rientro",
+          "tapparelle": "Tapparelle da ricordare",
+          "luci_box": "Luci da spegnere uscendo in macchina",
+          "luci_casa": "Luci da spegnere uscendo a piedi",
+          "fascia_oraria": "Sensore della fascia oraria",
+          "sole": "Sole",
+          "segno_comando": "Segno dei comandi di altri script"
+        },
+        "data_description": {
+          "cancelletto": "Si apre quando esci a piedi e quando rientri vicino a casa.",
+          "luce_vialetto": "Serve solo a sapere se è già accesa.",
+          "script_faretti_vialetto": "Parte al rientro a piedi, se è buio e la luce qui sopra è spenta.",
+          "led_sala": "Si accende al rientro a piedi, se è buio.",
+          "luce_tavolo": "Con «Esci e chiudi» a piedi: si spegne alla porta richiusa.",
+          "casa_chiusa": "Acceso = tapparelle già giù, quindi non si toccano.",
+          "script_tapparelle_notte": "Parte con «Esci e chiudi».",
+          "script_apri_casa_arrivo": "Parte quando si apre il box o la porta. Riceve casa_vuota (vero o falso) e servizio (il telefono di chi rientra).",
+          "tapparelle": "«Annulla e reimposta» le riporta com'erano prima di «Esci e chiudi».",
+          "luci_box": "Con «Esci e chiudi».",
+          "luci_casa": "Con «Esci e chiudi».",
+          "fascia_oraria": "Se vale «sera» o «notte», al rientro a piedi arriva la domanda sul Totale.",
+          "sole": "Serve a sapere se è buio.",
+          "segno_comando": "Una data e ora che i tuoi script aggiornano prima di comandare l'antifurto: quel cambio non finisce due volte nel diario."
+        }
+      },
+      "persone": {
+        "title": "Persone",
+        "menu_options": {
+          "persona": "Aggiungi una persona",
+          "scegli": "Modifica una persona",
+          "togli": "Togli una persona"
+        }
+      },
+      "persona": {
+        "title": "Una persona",
+        "description": "Chi può premere i tasti dei giri.",
+        "data": {
+          "persona": "Persona",
+          "servizio": "Notifiche del suo telefono",
+          "box": "Sensore del suo box",
+          "gps": "Posizione del suo telefono"
+        },
+        "data_description": {
+          "persona": "Deve avere un utente collegato: è così che si sa chi preme i tasti.",
+          "box": "Acceso vuol dire box aperto.",
+          "gps": "Il cancelletto si apre al rientro solo se il telefono risulta a casa."
+        }
+      },
+      "scegli": {
+        "title": "Modifica una persona",
+        "data": {
+          "chi": "Chi?"
+        }
+      },
+      "modifica": {
+        "title": "{nome}",
+        "data": {
+          "nome": "Nome nelle notifiche e nel diario",
+          "servizio": "Notifiche del suo telefono",
+          "box": "Sensore del suo box",
+          "gps": "Posizione del suo telefono"
+        },
+        "data_description": {
+          "box": "Acceso vuol dire box aperto.",
+          "gps": "Il cancelletto si apre al rientro solo se il telefono risulta a casa."
+        }
+      },
+      "togli": {
+        "title": "Togli una persona",
+        "description": "Sparisce anche il suo sensore. Il diario già scritto resta.",
+        "data": {
+          "chi": "Chi?"
+        }
+      },
+      "tempi": {
+        "title": "Tempi e funzioni",
+        "description": "In osservazione tienili uguali a quelli dello YAML, altrimenti il confronto segna differenze che non sono errori.",
+        "data": {
+          "attesa_minuti": "Attesa del box o della porta (minuti)",
+          "risposta_minuti": "Validità della domanda sul Totale (minuti)",
+          "luce_lunga_minuti": "Luce spenta se non esci (minuti)",
+          "dopo_porta_secondi": "Domanda dopo la porta richiusa (secondi)",
+          "conferma_secondi": "Attesa della conferma della centrale (secondi)",
+          "era_totale_secondi": "Disinserimento recente (secondi)",
+          "finestra_comando_secondi": "Cambi dell'antifurto fuori dal diario (secondi)",
+          "cedi_domanda": "Chi parte prende la domanda rimasta in attesa",
+          "riprova_in_cammino": "Rimanda la domanda se qualcun altro è per strada",
+          "passa_a_no_box": "Tasto «Passa a No Box»"
+        },
+        "data_description": {
+          "attesa_minuti": "Se non si apre entro questo tempo arriva una domanda.",
+          "risposta_minuti": "Poi la domanda sparisce e il Totale non si inserisce.",
+          "era_totale_secondi": "Entro questo tempo «Annulla e reimposta» rimette il Totale.",
+          "finestra_comando_secondi": "Dopo un comando dei giri, per non scriverlo due volte.",
+          "passa_a_no_box": "Quando il Totale viene inserito con qualcuno per strada."
+        }
+      },
+      "testi": {
+        "title": "Testi delle notifiche",
+        "description": "Svuota un campo per tornare al testo originale. Le parole fra parentesi quadre vengono sostituite quando la notifica parte.",
+        "data": {
+          "domanda_box": "Fine di un giro in macchina",
+          "domanda_casa": "Fine di un giro a piedi",
+          "box_non_aperto": "Il box non si è aperto",
+          "porta_non_aperta": "La porta non si è aperta",
+          "altro_in_giro": "Parte anche un'altra persona",
+          "titolo_ultimo": "Finisci per primo: titolo",
+          "totale_inserito": "Totale inserito",
+          "totale_non_inserito": "Totale chiesto con qualcuno in giro",
+          "totale_rifiutato": "La centrale non ha inserito il Totale",
+          "box_armato": "Totale inserito mentre sei per strada",
+          "giardino_armato": "Totale inserito mentre sei a piedi",
+          "avviso_box": "Inserisci il Totale e un altro è in macchina",
+          "avviso_giardino": "Inserisci il Totale e un altro è a piedi",
+          "no_box_inserito": "Dopo «Passa a No Box»",
+          "cancelletto_muto": "Il cancelletto non risponde",
+          "cancelletto_lontano": "Il telefono non risulta a casa",
+          "tapparelle_ignote": "Posizione delle tapparelle sconosciuta",
+          "tasto_inserisci": "Tasto: inserisci",
+          "tasto_ignora": "Tasto: ignora",
+          "tasto_no_box": "Tasto: passa a No Box"
+        },
+        "data_description": {
+          "altro_in_giro": "[chi] diventa «Anna sta uscendo in macchina».",
+          "titolo_ultimo": "Il testo dice chi è ancora in giro.",
+          "totale_non_inserito": "[chi] diventa «Anna sta uscendo in macchina».",
+          "box_armato": "[inserito] diventa «Totale inserito da Anna».",
+          "avviso_box": "[chi] diventa «Anna sta rientrando in macchina».",
+          "avviso_giardino": "[chi] diventa «Anna sta rientrando a piedi»."
+        }
+      },
+      "osservati": {
+        "title": "Vecchi giri YAML",
+        "description": "Gli script e le automazioni che oggi fanno i giri. In osservazione l'integrazione ascolta gli stessi tasti e confronta le sue azioni con quelle dello YAML, senza comandare niente.",
+        "data": {
+          "oss_box_esci": "Script Esci in macchina",
+          "oss_box_entra": "Script Entra in macchina",
+          "oss_box_annulla": "Script Annulla del giro in macchina",
+          "oss_casa_esci": "Script Esci a piedi",
+          "oss_casa_entra": "Script Entra a piedi",
+          "oss_casa_annulla": "Script Annulla del giro a piedi",
+          "oss_automazioni": "Automazioni dei vecchi giri"
+        },
+        "data_description": {
+          "oss_automazioni": "Passando alla modalità attiva si spengono, tornando in osservazione si riaccendono."
+        }
+      },
+      "modalita": {
+        "title": "Modalità",
+        "description": "Si cambia solo a giri fermi. Passando ad «Attiva» si spengono le automazioni dei vecchi giri, tornando in «Osservazione» si riaccendono.",
         "data": {
           "modalita": "Modalità",
-          "url_antifurto": "Pagina da aprire toccando le notifiche",
-          "segno_comando": "Segno dei comandi di altri script (input_datetime): un cambio dell'antifurto subito dopo non va nel diario",
-          "attesa_minuti": "Minuti di attesa del box o della porta",
-          "risposta_minuti": "Minuti di validità della domanda sul Totale",
-          "luce_lunga_minuti": "Minuti dopo cui spegnere la luce se non esci",
-          "dopo_porta_secondi": "Secondi dopo la porta richiusa prima della domanda",
-          "conferma_secondi": "Secondi di attesa della conferma della centrale",
-          "era_totale_secondi": "Secondi entro cui un disinserimento conta per «Annulla e reimposta»",
-          "finestra_comando_secondi": "Secondi in cui un cambio dell'antifurto è dei giri e non va nel diario",
-          "cedi_domanda": "Chi parte prende la domanda sul Totale rimasta in attesa",
-          "riprova_in_cammino": "Domanda dei 10 minuti rimandata se qualcun altro è per strada",
-          "passa_a_no_box": "Tasto «Passa a No Box» quando il Totale viene inserito con qualcuno per strada"
+          "specchio": "Tieni aggiornati gli aiutanti dei vecchi giri"
+        },
+        "data_description": {
+          "specchio": "Vale in modalità attiva: le card e gli script che li leggono continuano a funzionare."
         }
       }
+    },
+    "error": {
+      "persona_senza_utente": "Questa persona non ha un utente collegato: non si saprebbe chi preme i tasti.",
+      "persona_doppia": "Questa persona c'è già.",
+      "segnaposto": "Fra parentesi quadre c'è una parola che qui non si può usare.",
+      "giro_in_corso": "C'è un giro in corso o una domanda aperta: riprova quando tutti hanno finito.",
+      "yaml_non_cambiato": "Non sono riuscito a spegnere o riaccendere le automazioni dei vecchi giri: non ho cambiato niente."
     }
   },
   "selector": {
@@ -102,27 +331,57 @@
       "name": "Registro del confronto",
       "description": "Le azioni dell'integrazione e dei giri YAML, accoppiate, delle ultime ore.",
       "fields": {
-        "ore": {"name": "Ore", "description": "Quante ore indietro."},
-        "solo_differenze": {"name": "Solo differenze", "description": "Solo le azioni rimaste spaiate."}
+        "ore": {
+          "name": "Ore",
+          "description": "Quante ore indietro."
+        },
+        "solo_differenze": {
+          "name": "Solo differenze",
+          "description": "Solo le azioni rimaste spaiate."
+        }
       }
     },
     "azzera": {
       "name": "Azzera",
       "description": "Riporta tutti i giri a riposo, senza toccare la casa.",
       "fields": {
-        "registro": {"name": "Anche il registro", "description": "Svuota anche il registro del confronto."}
+        "registro": {
+          "name": "Anche il registro",
+          "description": "Svuota anche il registro del confronto."
+        }
       }
     },
     "tasto": {
       "name": "Tasto",
       "description": "Un tasto dei giri (solo in modalità attiva).",
       "fields": {
-        "tasto": {"name": "Tasto", "description": "box_esci, box_entra, box_annulla, casa_esci, casa_entra o casa_annulla."},
-        "chiudi_casa": {"name": "Chiudi anche la casa", "description": "Esci e chiudi."},
-        "forza": {"name": "Apri comunque", "description": "Entra a piedi: apre il cancelletto anche col GPS fuori zona."},
-        "reimposta": {"name": "Reimposta", "description": "Annulla e reimposta."},
-        "persona": {"name": "Persona", "description": "Annulla Box: solo il giro di questa persona."}
+        "tasto": {
+          "name": "Tasto",
+          "description": "box_esci, box_entra, box_annulla, casa_esci, casa_entra o casa_annulla."
+        },
+        "chiudi_casa": {
+          "name": "Chiudi anche la casa",
+          "description": "Esci e chiudi."
+        },
+        "forza": {
+          "name": "Apri comunque",
+          "description": "Entra a piedi: apre il cancelletto anche col GPS fuori zona."
+        },
+        "reimposta": {
+          "name": "Reimposta",
+          "description": "Annulla e reimposta."
+        },
+        "persona": {
+          "name": "Persona",
+          "description": "Annulla Box: solo il giro di questa persona."
+        }
       }
+    }
+  },
+  "issues": {
+    "yaml_acceso": {
+      "title": "I vecchi giri YAML sono accesi",
+      "description": "Admin Panel è in modalità attiva, ma queste automazioni dei vecchi giri sono accese: {automazioni}. Ogni azione potrebbe farsi due volte. Spegnile, oppure torna in osservazione da Admin Panel."
     }
   }
 }

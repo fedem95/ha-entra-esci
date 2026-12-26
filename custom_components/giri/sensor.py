@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -23,6 +24,12 @@ async def async_setup_entry(
     giri = entry.runtime_data
     entita: list[SensorEntity] = [GiroPersona(giri, p.chiave) for p in giri.imp.persone]
     entita += [GiroBox(giri), GiroCasa(giri), Osservazione(giri)]
+    # Una persona tolta dalla configurazione si porta via il suo sensore
+    registro = er.async_get(hass)
+    attuali = {e.unique_id for e in entita}
+    for voce in er.async_entries_for_config_entry(registro, entry.entry_id):
+        if voce.unique_id not in attuali:
+            registro.async_remove(voce.entity_id)
     async_add_entities(entita)
 
 

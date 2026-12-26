@@ -31,6 +31,45 @@ NO_BOX = "armed_home"
 DISINSERITO = "disarmed"
 ALLARME = "triggered"
 
+# I testi delle notifiche, tutti modificabili dalla configurazione.
+# Segnaposto: [chi] = «Anna sta uscendo in macchina», [inserito] = «Totale inserito da Anna»
+TESTI = {
+    "domanda_box": "Box richiuso. Rimetto il Totale?",
+    "domanda_casa": "Rimetto il Totale?",
+    "box_non_aperto": "Il box non si è aperto. Rimetto il Totale?",
+    "porta_non_aperta": "L'antifurto è disinserito. Rimetto il Totale?",
+    "altro_in_giro": "[chi]. Non rimettere il Totale.",
+    "titolo_ultimo": "Non rimettere il Totale",
+    "totale_inserito": "Totale inserito.",
+    "totale_non_inserito": "Totale non inserito: [chi].",
+    "totale_rifiutato": (
+        "La centrale non ha inserito il Totale: forse un box o una porta è ancora aperto. "
+        "Inseriscilo dal pop-up Antifurto."
+    ),
+    "box_armato": "[inserito]: il tuo box è armato.",
+    "giardino_armato": "I sensori del giardino sono attivi: disinserisci prima di passare.",
+    "avviso_box": "[chi] e il suo box è armato.",
+    "avviso_giardino": "[chi] e il giardino è armato.",
+    "no_box_inserito": "No Box inserito: puoi aprire il box.",
+    "cancelletto_muto": "Cancelletto non raggiungibile: non l'ho aperto. Usa il videocitofono.",
+    "cancelletto_lontano": (
+        "Cancelletto non aperto: il GPS non ti vede ancora vicino a casa. Riprova davanti al cancelletto."
+    ),
+    "tapparelle_ignote": (
+        "Non conosco la posizione di tutte le tapparelle: non le ho chiuse. Controllale prima di uscire."
+    ),
+    "tasto_inserisci": "Inserisci Totale",
+    "tasto_ignora": "Ignora",
+    "tasto_no_box": "Passa a No Box",
+}
+SEGNAPOSTO = {
+    "altro_in_giro": ("chi",),
+    "totale_non_inserito": ("chi",),
+    "avviso_box": ("chi",),
+    "avviso_giardino": ("chi",),
+    "box_armato": ("inserito",),
+}
+
 # Chiavi delle scadenze
 ATTESA = "attesa:"  # + persona: 10 minuti senza che il box si apra
 LUCE = "luce:"  # + persona: 30 minuti in esci_attesa
@@ -102,6 +141,8 @@ class Impostazioni:
     cedi_domanda: bool = True  # chi parte prende la domanda rimasta in attesa
     riprova_in_cammino: bool = True  # domanda dei 10 minuti rimandata se qualcuno è per strada
     passa_a_no_box: bool = True  # tasto «Passa a No Box» quando il Totale viene inserito a mano
+    # Solo i testi cambiati dall'utente; gli altri restano quelli di TESTI
+    testi: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -141,6 +182,10 @@ class Stato:
         box = {k: GiroBox(**v) for k, v in dati.pop("box", {}).items() if k in chiavi}
         stato = cls(**{k: v for k, v in dati.items() if k in cls.__dataclass_fields__})
         stato.box = {k: box.get(k, GiroBox()) for k in chiavi}
+        # Le scadenze di chi non c'è più (persona tolta dalla configurazione) si buttano
+        stato.scadenze = {
+            k: t for k, t in stato.scadenze.items() if ":" not in k or k.split(":", 1)[1] in chiavi
+        }
         return stato
 
 
@@ -167,7 +212,7 @@ class Motore:
         self.esec = esec
         self._al_cambio = al_cambio or (lambda: None)
         self.s = Stato(box={p.chiave: GiroBox() for p in imp.persone})
-        # Le fotografie vivono in memoria, come le scene create al volo: dopo un riavvio non ci sono più
+        # Le fotografie sono scene create al volo: dopo un riavvio di Home Assistant non ci sono più
         self.foto_box = False
         self.foto_casa = False
         self._conferma: dict[str, Any] | None = None
@@ -216,7 +261,16 @@ class Motore:
     # Azioni sulla casa
 
     def _servizio(self, dominio: str, servizio: str, dati: dict[str, Any]) -> None:
+        if "entity_id" in dati and not dati["entity_id"]:
+            return  # voce facoltativa lasciata vuota nella configurazione
         self.esec.servizio(dominio, servizio, dati)
+
+    def _t(self, chiave: str, **segnaposto: str) -> str:
+        """Il testo di una notifica: quello scelto dall'utente o quello predefinito."""
+        testo = self.imp.testi.get(chiave) or TESTI[chiave]
+        for nome, valore in segnaposto.items():
+            testo = testo.replace(f"[{nome}]", valore)
+        return testo
 
     def _notifica(
         self,
@@ -251,6 +305,45 @@ class Motore:
         if variabili is not None:
             dati["variables"] = variabili
         self._servizio("script", "turn_on", dati)
+
+    def _fotografa(self, scena: str, entita: list[str]) -> bool:
+        """La fotografia per «Annulla e reimposta»; senza entità da fotografare non c'è."""
+        if not entita:
+            return False
+        self._servizio("scene", "create", {"scene_id": scena, "snapshot_entities": entita})
+        return True
+
+    def _chiudi_tapparelle(self, servizio: str) -> None:
+        """Esci e chiudi: tapparelle giù, tranne se la casa è già chiusa. Se la loro posizione non si
+        conosce non si toccano, e chi ha premuto viene avvisato."""
+        stato = self.amb.stato(self.imp.casa_chiusa) if self.imp.casa_chiusa else "off"
+        if stato == "off":
+            self._script(self.imp.script_tapparelle)
+        elif stato in ("unavailable", "unknown", None) and self.imp.script_tapparelle:
+            self._notifica(
+                servizio,
+                self._t("tapparelle_ignote"),
+                titolo="Tapparelle non chiuse",
+                dati={"tag": "tapparelle_non_chiuse", "push": {"interruption-level": "time-sensitive"}},
+            )
+
+    def _apri_cancelletto(self, servizio: str, vicino: bool = True) -> None:
+        """Impulso al cancelletto, solo se risponde e se chi preme è vicino."""
+        lock = self.imp.cancelletto
+        if not lock:
+            return
+        raggiungibile = self.amb.stato(lock) not in ("unavailable", "unknown", None) and (
+            self.amb.attributo(lock, "reachable") is not False
+        )
+        if raggiungibile and vicino:
+            self._servizio("lock", "open", {"entity_id": lock})
+            return
+        self._notifica(
+            servizio,
+            self._t("cancelletto_lontano" if raggiungibile else "cancelletto_muto"),
+            titolo="Cancelletto",
+            dati={"tag": "cancelletto"},
+        )
 
     def _comanda(self, servizio: str) -> None:
         self.s.comando = self._ts()
@@ -344,7 +437,7 @@ class Motore:
                     self._notifica(
                         servizio,
                         f"{altri[0]['testo']}.",
-                        titolo="Non rimettere il Totale",
+                        titolo=self._t("titolo_ultimo"),
                         dati={
                             "tag": "box_avviso" if tipo == "box" else "casa",
                             "push": {"interruption-level": "time-sensitive"},
@@ -382,8 +475,8 @@ class Motore:
                         {
                             "tag": tipo,
                             "actions": [
-                                {"action": totale, "title": "Inserisci Totale"},
-                                {"action": no, "title": "Ignora"},
+                                {"action": totale, "title": self._t("tasto_inserisci")},
+                                {"action": no, "title": self._t("tasto_ignora")},
                             ],
                         }
                     ),
@@ -400,7 +493,7 @@ class Motore:
         """Chi parte prende la domanda sul Totale rimasta in attesa."""
         if not self.imp.cedi_domanda:
             return
-        # «Federico sta uscendo in macchina» → «poi uscita in macchina», per chi cede a sé stesso
+        # «Anna sta uscendo in macchina» → «poi uscita in macchina», per chi cede a sé stesso
         seguito = frase.replace(f"{nome} sta uscendo", "poi uscita").replace(f"{nome} sta rientrando", "poi rientro")
         if self.s.box_risposta:
             d = self.s.box_descrizione.split(SEP)
@@ -412,7 +505,7 @@ class Motore:
                 if d[0] != nome:
                     self._notifica(
                         servizio_r,
-                        f"{frase}. Non rimettere il Totale.",
+                        self._t("altro_in_giro", chi=frase),
                         titolo="Casa",
                         dati={"tag": "box_avviso"},
                     )
@@ -430,7 +523,7 @@ class Motore:
                 if d[0] != nome:
                     self._notifica(
                         servizio_r,
-                        f"{frase}. Non rimettere il Totale.",
+                        self._t("altro_in_giro", chi=frase),
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -464,15 +557,9 @@ class Motore:
         g.ora = self._ora()
         if chiudi_casa:
             if not in_corso_prima:
-                self._servizio(
-                    "scene",
-                    "create",
-                    {"scene_id": "foto_box", "snapshot_entities": [*self.imp.tapparelle, *self.imp.luci_box]},
-                )
-                self.foto_box = True
+                self.foto_box = self._fotografa("foto_box", [*self.imp.tapparelle, *self.imp.luci_box])
             self.s.box_chiudi = True
-            if self.amb.stato(self.imp.casa_chiusa) == "off":
-                self._script(self.imp.script_tapparelle)
+            self._chiudi_tapparelle(p.servizio)
             self._luce(False, list(self.imp.luci_box))
         elif not in_corso_prima:
             self.s.box_chiudi = False
@@ -491,14 +578,14 @@ class Motore:
             anche = "Anche " if fa.startswith("esci") else ""
             self._notifica(
                 q.servizio,
-                f"{anche}{nome} sta uscendo in macchina. Non rimettere il Totale.",
+                self._t("altro_in_giro", chi=f"{anche}{nome} sta uscendo in macchina"),
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
             verbo = "sta uscendo" if fa.startswith("esci") else "sta rientrando"
             self._notifica(
                 p.servizio,
-                f"{q.nome} {verbo} in macchina. Non rimettere il Totale.",
+                self._t("altro_in_giro", chi=f"{q.nome} {verbo} in macchina"),
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
@@ -535,14 +622,14 @@ class Motore:
                 continue
             self._notifica(
                 q.servizio,
-                f"{nome} sta rientrando in macchina. Non rimettere il Totale.",
+                self._t("altro_in_giro", chi=f"{nome} sta rientrando in macchina"),
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
             verbo = "sta uscendo" if fa.startswith("esci") else "sta rientrando"
             self._notifica(
                 p.servizio,
-                f"{q.nome} {verbo} in macchina. Non rimettere il Totale.",
+                self._t("altro_in_giro", chi=f"{q.nome} {verbo} in macchina"),
                 titolo="Box",
                 dati={"tag": "box_avviso"},
             )
@@ -677,14 +764,8 @@ class Motore:
         )
         self.s.casa_era_totale = self._era_totale_da_poco()
         if chiudi_casa:
-            self._servizio(
-                "scene",
-                "create",
-                {"scene_id": "foto_casa", "snapshot_entities": [*self.imp.tapparelle, *self.imp.luci_casa]},
-            )
-            self.foto_casa = True
-            if self.amb.stato(self.imp.casa_chiusa) == "off":
-                self._script(self.imp.script_tapparelle)
+            self.foto_casa = self._fotografa("foto_casa", [*self.imp.tapparelle, *self.imp.luci_casa])
+            self._chiudi_tapparelle(servizio)
             self._luce(False, list(self.imp.luci_casa))
             self._luce(True, self.imp.luce_tavolo)
             self.s.casa_chiudi = True
@@ -702,10 +783,6 @@ class Motore:
         p, nome, servizio = self._chi_casa(utente)
         gps = p.gps if p else ""
         vicino = forza or (gps != "" and self.amb.stato(gps) == "home")
-        lock = self.imp.cancelletto
-        raggiungibile = self.amb.stato(lock) not in ("unavailable", "unknown", None) and (
-            self.amb.attributo(lock, "reachable") is not False
-        )
         self._cedi_totale(f"{nome} sta rientrando a piedi", nome)
         self.s.casa_descrizione = (
             f"{nome}{SEP}Rientro a piedi" + (", cancelletto forzato" if forza else "") + f"{SEP}{self._ora()}"
@@ -713,22 +790,7 @@ class Motore:
         # Se Entra viene ripremuto nello stesso giro resta il valore della prima pressione
         if not (self.s.casa_fase == "entra_attesa" and self.attiva(CASA)):
             self.s.casa_era_totale = self._era_totale_da_poco()
-        if vicino and raggiungibile:
-            self._servizio("lock", "open", {"entity_id": lock})
-        elif not raggiungibile and servizio:
-            self._notifica(
-                servizio,
-                "Cancelletto non raggiungibile: non l'ho aperto. Usa il videocitofono.",
-                titolo="Cancelletto",
-                dati={"tag": "cancelletto"},
-            )
-        elif not vicino and servizio:
-            self._notifica(
-                servizio,
-                "Cancelletto non aperto: il GPS non ti vede ancora vicino a casa. Riprova davanti al cancelletto.",
-                titolo="Cancelletto",
-                dati={"tag": "cancelletto"},
-            )
+        self._apri_cancelletto(servizio, vicino)
         if self.amb.stato(self.imp.sole) == "below_horizon" and self.amb.stato(self.imp.luce_vialetto) == "off":
             self._script(self.imp.script_faretti)
         altre = self._altre(p.chiave) if p else []
@@ -833,11 +895,10 @@ class Motore:
             cosa = f"{p.nome}{SEP}{g.cosa} delle {g.ora}" if g.cosa and g.ora else "Giro box"
         else:
             cosa = "Giro box"
-        dr = self.s.box_descrizione.split(SEP)
-        nome_r = dr[0] if len(dr) == 3 else "Box"
-        cosa_r = f"{dr[0]}{SEP}{dr[1]} delle {dr[2]}" if len(dr) == 3 else "Giro box"
-        servizio_r = self.s.box_notifica
-        ha_telefono_r = servizio_r not in ("", "unknown", "unavailable")
+        r = self._dati_conferma()
+        nome_r, cosa_r, servizio_r, ha_telefono_r = (
+            r["nome_r"], r["cosa_r"], r["servizio_r"], r["ha_telefono_r"],
+        )
 
         if trigger == "aperto" and fase == "esci_attesa":
             self._ferma(ATTESA + chi)
@@ -872,7 +933,7 @@ class Motore:
                     f"{pk.nome}{SEP}{g.cosa} delle {g.ora}" if ha_descr else "Giro box",
                     fasi[k] == "esci_aperto" or self._antifurto() == NO_BOX,
                     "box richiuso",
-                    "Box richiuso. Rimetto il Totale?",
+                    self._t("domanda_box"),
                     persona=k,
                     descrizione=f"{pk.nome}{SEP}{g.cosa}{SEP}{g.ora}" if ha_descr else "",
                 )
@@ -896,15 +957,15 @@ class Motore:
             else:
                 self._notifica(
                     p.servizio,
-                    "Il box non si è aperto. Rimetto il Totale?",
+                    self._t("box_non_aperto"),
                     titolo="Box non aperto",
                     dati=self._con_url(
                         {
                             "tag": "box",
                             "push": {"interruption-level": "time-sensitive"},
                             "actions": [
-                                {"action": f"BOX_RIARMA_{chi.upper()}", "title": "Inserisci Totale"},
-                                {"action": "BOX_IGNORA", "title": "Ignora"},
+                                {"action": f"BOX_RIARMA_{chi.upper()}", "title": self._t("tasto_inserisci")},
+                                {"action": "BOX_IGNORA", "title": self._t("tasto_ignora")},
                             ],
                         }
                     ),
@@ -930,7 +991,7 @@ class Motore:
                 if ha_telefono_r:
                     self._notifica(
                         servizio_r,
-                        f"Totale non inserito: {altri[0]['testo']}.",
+                        self._t("totale_non_inserito", chi=altri[0]["testo"]),
                         titolo="Casa",
                         dati={"tag": "box"},
                     )
@@ -940,12 +1001,7 @@ class Motore:
             else:
                 self._ferma(RISPOSTA_BOX)
                 self._comanda("alarm_arm_away")
-                self._conferma = {
-                    "nome_r": nome_r,
-                    "cosa_r": cosa_r,
-                    "servizio_r": servizio_r,
-                    "ha_telefono_r": ha_telefono_r,
-                }
+                self._conferma = self._dati_conferma()
                 if self._antifurto() == TOTALE:
                     self._fine_conferma()
                 else:
@@ -956,7 +1012,7 @@ class Motore:
             if altri:
                 self._notifica(
                     p.servizio,
-                    f"Totale non inserito: {altri[0]['testo']}.",
+                    self._t("totale_non_inserito", chi=altri[0]["testo"]),
                     titolo="Casa",
                     dati={"tag": "box"},
                 )
@@ -965,7 +1021,7 @@ class Motore:
                 self._comanda("alarm_arm_away")
                 if fase == "esci_attesa":
                     self._luce(False, self.imp.luce_garage)
-                self._notifica(p.servizio, "Totale inserito.", titolo="Casa", dati={"tag": "box"})
+                self._notifica(p.servizio, self._t("totale_inserito"), titolo="Casa", dati={"tag": "box"})
                 self._diario(p.nome, f"{cosa} → box mai aperto, Totale reinserito")
                 self._fase_box(chi, NESSUNA)
                 self.s.rimettere_totale = False
@@ -980,7 +1036,7 @@ class Motore:
         elif trigger == "nobox" and fase not in ("", NESSUNA) and self._antifurto() == TOTALE:
             self._comanda("alarm_arm_home")
             self.s.rimettere_totale = True
-            self._notifica(p.servizio, "No Box inserito: puoi aprire il box.", titolo="Casa", dati={"tag": "box"})
+            self._notifica(p.servizio, self._t("no_box_inserito"), titolo="Casa", dati={"tag": "box"})
         self._ricalcola_box()
 
     def _tutti_chiusi(self) -> bool:
@@ -1003,6 +1059,17 @@ class Motore:
             self.s.scenario_all_arrivo = False
             self.s.box_chiudi = False
 
+    def _dati_conferma(self) -> dict[str, Any]:
+        """Di chi è la domanda sul Totale in corso, dalla sua descrizione."""
+        dr = self.s.box_descrizione.split(SEP)
+        intera = len(dr) == 3
+        return {
+            "nome_r": dr[0] if intera else "Box",
+            "cosa_r": f"{dr[0]}{SEP}{dr[1]} delle {dr[2]}" if intera else "Giro box",
+            "servizio_r": self.s.box_notifica,
+            "ha_telefono_r": self.s.box_notifica not in ("", "unknown", "unavailable"),
+        }
+
     def _fine_conferma(self) -> None:
         c = self._conferma
         if c is None:
@@ -1010,11 +1077,7 @@ class Motore:
         self._ferma(CONFERMA)
         inserito = self._antifurto() == TOTALE
         if c["ha_telefono_r"]:
-            messaggio = (
-                "Totale inserito."
-                if inserito
-                else "La centrale non ha inserito il Totale: forse un box o una porta è ancora aperto. Inseriscilo dal pop-up Antifurto."
-            )
+            messaggio = self._t("totale_inserito" if inserito else "totale_rifiutato")
             self._notifica(c["servizio_r"], messaggio, titolo="Casa", dati=self._con_url({"tag": "box"}))
         esito = "Totale inserito" if inserito else "la centrale non ha inserito il Totale"
         self._diario(c["nome_r"], f"{c['cosa_r']} → {esito}")
@@ -1046,10 +1109,6 @@ class Motore:
         fase = self.s.casa_fase
         servizio = self.s.casa_notifica
         ha_telefono = servizio not in ("", "unknown", "unavailable")
-        lock = self.imp.cancelletto
-        cancelletto_ok = self.amb.stato(lock) not in ("unavailable", "unknown", None) and (
-            self.amb.attributo(lock, "reachable") is not False
-        )
         d = self.s.casa_descrizione.split(SEP)
         diario_nome = d[0] if len(d) == 3 else "Casa"
         diario_cosa = f"{d[0]}{SEP}{d[1]} delle {d[2]}" if len(d) == 3 else "Giro a piedi"
@@ -1059,15 +1118,7 @@ class Motore:
             self._ferma(CASA)
             if ha_telefono:
                 self._ritira(servizio, "casa")
-            if cancelletto_ok:
-                self._servizio("lock", "open", {"entity_id": lock})
-            elif ha_telefono:
-                self._notifica(
-                    servizio,
-                    "Cancelletto non raggiungibile: non l'ho aperto. Usa il videocitofono.",
-                    titolo="Cancelletto",
-                    dati={"tag": "cancelletto"},
-                )
+            self._apri_cancelletto(servizio)
             self._fase_casa("esci_porta")
         elif trigger == "chiusa" and fase == "esci_porta":
             if self.s.casa_chiudi:
@@ -1076,7 +1127,7 @@ class Motore:
             self._avvia(CASA, self.imp.dopo_porta)
         elif trigger == "scaduto" and fase == "esci_uscito":
             self._fine_totale(
-                "casa", diario_nome, servizio, diario_cosa, True, "uscito", "Rimetto il Totale?",
+                "casa", diario_nome, servizio, diario_cosa, True, "uscito", self._t("domanda_casa"),
             )
         elif trigger == "aperta" and fase == "entra_attesa":
             self._ferma(CASA)
@@ -1094,7 +1145,7 @@ class Motore:
                 self._fase_casa(NESSUNA)
         elif trigger == "chiusa" and fase == "entra_dentro":
             self._fine_totale(
-                "casa", diario_nome, servizio, diario_cosa, sera, "entrato", "Rimetto il Totale?",
+                "casa", diario_nome, servizio, diario_cosa, sera, "entrato", self._t("domanda_casa"),
             )
         elif (
             trigger == "scaduto"
@@ -1106,15 +1157,15 @@ class Motore:
             elif ha_telefono:
                 self._notifica(
                     servizio,
-                    "L'antifurto è disinserito. Rimetto il Totale?",
+                    self._t("porta_non_aperta"),
                     titolo="Porta non aperta",
                     dati=self._con_url(
                         {
                             "tag": "casa",
                             "push": {"interruption-level": "time-sensitive"},
                             "actions": [
-                                {"action": "CASA_RIARMA", "title": "Inserisci Totale"},
-                                {"action": "CASA_NO", "title": "Ignora"},
+                                {"action": "CASA_RIARMA", "title": self._t("tasto_inserisci")},
+                                {"action": "CASA_NO", "title": self._t("tasto_ignora")},
                             ],
                         }
                     ),
@@ -1136,7 +1187,7 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"Totale non inserito: {altri[0]['testo']}.",
+                        self._t("totale_non_inserito", chi=altri[0]["testo"]),
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -1145,7 +1196,7 @@ class Motore:
             else:
                 self._comanda("alarm_arm_away")
                 if ha_telefono:
-                    self._notifica(servizio, "Totale inserito.", titolo="Casa", dati={"tag": "casa"})
+                    self._notifica(servizio, self._t("totale_inserito"), titolo="Casa", dati={"tag": "casa"})
                 self._diario(diario_nome, f"{diario_cosa} → Totale inserito")
                 self.s.sospeso = False
             self._fase_casa(NESSUNA)
@@ -1157,7 +1208,7 @@ class Motore:
                 if ha_telefono:
                     self._notifica(
                         servizio,
-                        f"Totale non inserito: {altri[0]['testo']}.",
+                        self._t("totale_non_inserito", chi=altri[0]["testo"]),
                         titolo="Casa",
                         dati={"tag": "casa"},
                     )
@@ -1167,7 +1218,7 @@ class Motore:
                 if fase == "esci_attesa" and self.s.casa_chiudi:
                     self._luce(False, self.imp.luce_tavolo)
                 if ha_telefono:
-                    self._notifica(servizio, "Totale inserito.", titolo="Casa", dati={"tag": "casa"})
+                    self._notifica(servizio, self._t("totale_inserito"), titolo="Casa", dati={"tag": "casa"})
                 self._diario(diario_nome, f"{diario_cosa} → porta mai aperta, Totale reinserito")
                 self._fase_casa(NESSUNA)
                 self.s.casa_chiudi = False
@@ -1269,19 +1320,19 @@ class Motore:
                     dati: dict[str, Any] = {"tag": "box", "push": {"interruption-level": "time-sensitive"}}
                     if self.imp.passa_a_no_box:
                         dati["actions"] = [
-                            {"action": f"BOX_NOBOX_{q.chiave.upper()}", "title": "Passa a No Box"},
-                            {"action": "BOX_IGNORA", "title": "Ignora"},
+                            {"action": f"BOX_NOBOX_{q.chiave.upper()}", "title": self._t("tasto_no_box")},
+                            {"action": "BOX_IGNORA", "title": self._t("tasto_ignora")},
                         ]
                     self._notifica(
                         q.servizio,
-                        f"{testa}: il tuo box è armato.",
+                        self._t("box_armato", inserito=testa),
                         titolo="Totale inserito",
                         dati=self._con_url(dati),
                     )
                 elif self.s.casa_notifica not in ("", "unknown", "unavailable"):
                     self._notifica(
                         self.s.casa_notifica,
-                        "I sensori del giardino sono attivi: disinserisci prima di passare.",
+                        self._t("giardino_armato"),
                         titolo="Totale inserito",
                         dati=self._con_url(
                             {"tag": "casa", "push": {"interruption-level": "time-sensitive"}}
@@ -1290,10 +1341,9 @@ class Motore:
             altri_non_io = [a for a in altri if a["nome"] != nome]
             if p and altri_non_io:
                 a0 = altri_non_io[0]
-                armato = "il suo box è armato" if a0["tipo"] == "box" else "il giardino è armato"
                 self._notifica(
                     p.servizio,
-                    f"{a0['testo']} e {armato}.",
+                    self._t("avviso_box" if a0["tipo"] == "box" else "avviso_giardino", chi=a0["testo"]),
                     titolo="Attenzione",
                     dati={"tag": "totale_avviso"},
                 )
@@ -1304,6 +1354,10 @@ class Motore:
 
     # ------------------------------------------------------------------- vari
 
+    def fermo(self) -> bool:
+        """Nessun giro in corso e nessuna domanda aperta."""
+        return self.fase_box() == NESSUNA and self.s.casa_fase == NESSUNA and self._conferma is None
+
     def azzera(self) -> None:
         """Riporta tutti i giri a riposo, senza toccare la casa."""
         self.s = Stato(box={p.chiave: GiroBox() for p in self.imp.persone}, comando=self.s.comando)
@@ -1313,8 +1367,14 @@ class Motore:
 
     def carica(self, dati: dict[str, Any]) -> None:
         self.s = Stato.importa(dati, [p.chiave for p in self.imp.persone])
-        # L'attesa della centrale non sopravvive a un riavvio
-        self.s.scadenze.pop(CONFERMA, None)
+        # Le scene ci sono ancora se si è ricaricata solo l'integrazione
+        self.foto_box = self.amb.stato("scene.foto_box") is not None
+        self.foto_casa = self.amb.stato("scene.foto_casa") is not None
+        # Si aspettava la conferma della centrale: si riprende da lì
+        if self.attiva(CONFERMA) and self.s.box_risposta:
+            self._conferma = self._dati_conferma()
+        else:
+            self._ferma(CONFERMA)
 
     def descrizione_box(self, chiave: str) -> str:
         g = self.s.box[chiave]

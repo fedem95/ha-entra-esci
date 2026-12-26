@@ -34,8 +34,11 @@ CONF_DIARIO = "diario"
 CONF_URL = "url_antifurto"
 CONF_SEGNO = "segno_comando"
 
+CONF_TESTI = "testi"
+
 # Modalità
 CONF_MODALITA = "modalita"
+CONF_SPECCHIO = "specchio"
 MODALITA_OSSERVAZIONE = "osservazione"
 MODALITA_ATTIVA = "attiva"
 
@@ -91,10 +94,12 @@ SCRIPT_OSSERVATI = {
 }
 
 # Tag delle notifiche che appartengono ai giri (per il confronto)
-TAG_GIRI = ("box", "box_avviso", "casa", "cancelletto", "totale_avviso")
+TAG_GIRI = ("box", "box_avviso", "casa", "cancelletto", "totale_avviso", "tapparelle_non_chiuse")
 
 SCENA_FOTO_BOX = "foto_box"
 SCENA_FOTO_CASA = "foto_casa"
+
+AVVISO_YAML = "yaml_acceso"
 
 SERVIZIO_REGISTRO = "registro"
 SERVIZIO_AZZERA = "azzera"

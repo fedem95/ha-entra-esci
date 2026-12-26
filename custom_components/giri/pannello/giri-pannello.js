@@ -1,5 +1,5 @@
 /*
- * Pannello Entra/Esci: stato dei giri, confronto con lo YAML, diario, impostazioni.
+ * Admin Panel: stato dei giri, confronto con lo YAML, diario, impostazioni.
  * Componente senza dipendenze: Home Assistant gli passa `hass`, `narrow` e `panel`.
  */
 
@@ -33,6 +33,8 @@ const ESITI = {
   solo_giri: ["solo integrazione", "rosso"],
   solo_yaml: ["solo YAML", "rosso"],
   in_attesa: ["in confronto", "grigio"],
+  eseguita: ["eseguita", "verde"],
+  fallita: ["non riuscita", "rosso"],
 };
 
 const esc = (t) =>
@@ -202,16 +204,17 @@ class GiriPannello extends HTMLElement {
     this._diario = null;
     this._registro = null;
     this._offset = 0;
-    this._v = { registro: false, soloDiff: false, azzera: false, azzeraRegistro: false, bozze: null, errore: "", messaggio: "" };
+    this._v = { registro: false, soloDiff: false, azzera: false, azzeraRegistro: false, passa: false, specchio: null, bozze: null, errore: "", messaggio: "" };
     this._firme = {};
     this.shadowRoot.innerHTML = `<style>${STILE}</style>
       <div class="barra"><span id="menu"></span><div class="titolo">Admin Panel</div><span id="chip"></span></div>
       <main>
         <div id="nota"></div>
         <h2>Adesso</h2><div id="adesso" class="griglia"><div class="caricamento">Carico lo stato dei giri…</div></div>
-        <h2>Confronto con lo YAML</h2><div id="confronto"></div>
+        <h2 id="titolo-confronto">Confronto con lo YAML</h2><div id="confronto"></div>
         <h2>Diario</h2><div id="diario"></div>
         <h2>Impostazioni</h2><div id="impostazioni"></div>
+        <h2>Modalità e configurazione</h2><div id="modalita"></div>
         <h2>Manutenzione</h2><div id="manutenzione"></div>
       </main>`;
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
@@ -308,7 +311,16 @@ class GiriPannello extends HTMLElement {
     this._sezione("confronto", this._htmlConfronto());
   }
 
-  async _ws(msg, ok) {
+  /** Esito dell'ultimo comando, solo nella sezione da cui è partito. */
+  _esito(dove) {
+    const v = this._v;
+    if ((v.dove || "impostazioni") !== dove) return "";
+    if (v.errore) return `<div class="avviso">${esc(v.errore)}</div>`;
+    return v.messaggio ? `<div class="piccolo">${esc(v.messaggio)}</div>` : "";
+  }
+
+  async _ws(msg, ok, dove = "impostazioni") {
+    this._v.dove = dove;
     this._v.errore = "";
     this._v.messaggio = "";
     try {
@@ -339,13 +351,17 @@ class GiriPannello extends HTMLElement {
       "nota",
       d.osservazione
         ? `<div class="nota-oss"><ha-icon icon="mdi:eye-outline"></ha-icon><div><b>In osservazione.</b> I giri li fanno ancora gli script YAML: qui vedi cosa farebbe l'integrazione e se coincide con loro. I tasti e le impostazioni sono bloccati.</div></div>`
-        : ""
+        : d.yaml_accese?.length
+          ? `<div class="avviso"><b>I vecchi giri YAML sono accesi:</b> ${d.yaml_accese.map(esc).join(", ")}. Ogni azione potrebbe farsi due volte: spegnili.</div>`
+          : ""
     );
+    this.shadowRoot.getElementById("titolo-confronto").textContent = d.osservazione ? "Confronto con lo YAML" : "Azioni sulla casa";
     this._sezione("adesso", this._htmlAdesso());
     this._sezione("confronto", this._htmlConfronto());
     if (!this._modifica()) this._sezione("impostazioni", this._htmlImpostazioni());
+    this._sezione("modalita", this._htmlModalita());
     this._sezione("manutenzione", this._htmlManutenzione());
-    if (this._diario !== null) this._sezione("diario", this._htmlDiario());
+    if (this._diario !== null || !d.diario) this._sezione("diario", this._htmlDiario());
     this._ticchetta();
   }
 
@@ -467,15 +483,23 @@ class GiriPannello extends HTMLElement {
       if (r === null) righe = `<div class="vuoto">Carico…</div>`;
       else if (r.errore) righe = `<div class="avviso">${esc(r.errore)}</div>`;
       else {
-        const scelte = this._v.soloDiff ? r.filter((v) => v.esito === "solo_giri" || v.esito === "solo_yaml") : r;
+        const scelte = this._v.soloDiff && d.osservazione ? r.filter((v) => v.esito === "solo_giri" || v.esito === "solo_yaml") : r;
         righe = scelte.length
           ? scelte.map((v) => this._htmlVoce(v.t, v.testo, v.esito)).join("")
           : `<div class="vuoto">${this._v.soloDiff ? "Nessuna differenza nelle ultime 24 ore." : "Nessuna azione nelle ultime 24 ore."}</div>`;
       }
-      registro = `<div class="filtri">
+      registro = `${d.osservazione ? `<div class="filtri">
           <button data-azione="filtro" data-solo="0" class="${this._v.soloDiff ? "" : "scelto"}">Tutto</button>
-          <button data-azione="filtro" data-solo="1" class="${this._v.soloDiff ? "scelto" : ""}">Solo differenze</button></div>
+          <button data-azione="filtro" data-solo="1" class="${this._v.soloDiff ? "scelto" : ""}">Solo differenze</button></div>` : ""}
         <div class="elenco">${righe}</div>`;
+    }
+    if (!d.osservazione) {
+      return `<div class="carta"><div class="piccolo" style="margin-top:0">Tutto quello che l'integrazione ha comandato: notifiche, diario, antifurto, luci,
+        cancelletto. Se un comando non riesce lo trovi segnato in rosso.${
+          k.dal && d.vecchi_giri ? `<br>Confronto con i vecchi giri fermo a ${k.concordi} azioni uguali e ${differenze} differenze.` : ""
+        }</div>
+        <div class="azioni"><button data-azione="registro">${this._v.registro ? "Chiudi il registro" : "Registro delle ultime 24 ore"}</button></div>
+        ${registro}</div>`;
     }
     return `<div class="carta">
       <div class="numeri">
@@ -513,14 +537,16 @@ class GiriPannello extends HTMLElement {
   }
 
   _htmlDiario() {
-    const r = this._diario;
+    const r = this._dati && !this._dati.diario ? [] : this._diario;
     if (r === null) return `<div class="carta vuoto">Carico…</div>`;
     if (r.errore) return `<div class="carta"><div class="avviso">${esc(r.errore)}</div></div>`;
     const inCorso = this._giriInCorso().map(
       ([quando, testo]) => `<div class="voce in-corso"><span class="quando">${esc(quando)}</span>
           <span class="testo">${esc(testo)}</span></div>`
     );
-    if (!r.length && !inCorso.length) return `<div class="carta vuoto">Nessuna riga negli ultimi due giorni.</div>`;
+    if (!r.length && !inCorso.length) return `<div class="carta vuoto">${
+        this._dati?.diario ? "Nessuna riga negli ultimi due giorni." : "Nessun diario: scegli un aiutante di testo in Configura → Casa."
+      }</div>`;
     return `<div class="carta"><div class="elenco">${inCorso.join("")}${r
       .map(
         (v) => `<div class="voce"><span class="quando">${giorno(v.when) === "oggi" ? "" : `${giorno(v.when)} `}${ora(v.when)}</span>
@@ -532,6 +558,9 @@ class GiriPannello extends HTMLElement {
   _htmlImpostazioni() {
     const d = this._dati;
     const bloccato = d.osservazione;
+    const salvati = JSON.stringify([d.tempi, d.opzioni]);
+    if (this._v.salvati !== salvati) this._v.bozze = null;
+    this._v.salvati = salvati;
     const b = this._v.bozze || { tempi: { ...d.tempi }, opzioni: { ...d.opzioni } };
     this._v.bozze = b;
     const cambiate =
@@ -553,8 +582,33 @@ class GiriPannello extends HTMLElement {
       ${bloccato ? "" : `<div class="azioni"><button class="primario" data-azione="salva" ${cambiate ? "" : "disabled"}>Salva</button>
         <button data-azione="ripristina" ${cambiate ? "" : "disabled"}>Annulla le modifiche</button></div>
         <div class="piccolo">Salvando, l'integrazione riparte in un attimo: i giri in corso continuano.</div>`}
-      ${this._v.errore ? `<div class="avviso">${esc(this._v.errore)}</div>` : ""}
-      ${this._v.messaggio ? `<div class="piccolo">${esc(this._v.messaggio)}</div>` : ""}</div>`;
+      ${this._esito("impostazioni")}</div>`;
+  }
+
+  _htmlModalita() {
+    const d = this._dati;
+    const v = this._v;
+    const specchio = v.specchio ?? (d.osservazione ? true : d.specchio);
+    const fermo = d.box === "nessuna" && d.casa.fase === "nessuna";
+    let modo;
+    if (v.passa) {
+      modo = d.osservazione
+        ? `<div class="piccolo">Da adesso i giri li comanda l'integrazione. Le automazioni dei vecchi giri si spengono da sole; si torna indietro da qui, con un tocco.</div>
+          ${d.vecchi_giri ? `<label class="spunta"><input type="checkbox" data-azione="specchio" ${specchio ? "checked" : ""}> Tieni aggiornati gli aiutanti dei vecchi giri (le card continuano a funzionare)</label>` : ""}`
+        : `<div class="piccolo">I giri tornano agli script YAML, le loro automazioni si riaccendono e l'integrazione guarda soltanto.</div>`;
+      modo += `<div class="azioni"><button class="primario" data-azione="passa-conferma">${d.osservazione ? "Sì, attiva" : "Sì, torna in osservazione"}</button>
+        <button data-azione="passa-annulla">No</button></div>`;
+    } else if (d.osservazione || d.vecchi_giri) {
+      modo = `<div class="azioni"><button data-azione="passa" ${fermo ? "" : "disabled"}>${d.osservazione ? "Passa alla modalità attiva…" : "Torna in osservazione…"}</button></div>
+        ${fermo ? "" : `<div class="piccolo">C'è un giro in corso: la modalità si cambia quando tutti hanno finito.</div>`}`;
+    } else modo = "";
+    return `<div class="carta">
+      <div class="campo"><div class="etichetta">${d.osservazione ? "Osservazione" : "Attiva"}
+        <div class="spiega">${d.osservazione ? "L'integrazione guarda e confronta, senza comandare niente." : "L'integrazione comanda la casa quando premi i tasti."}</div></div></div>
+      ${modo}${this._esito("modalita")}
+      <div class="campo" style="margin-top:14px"><div class="etichetta">Casa, persone, testi delle notifiche
+        <div class="spiega">Si cambiano dalla pagina dell'integrazione, con l'ingranaggio.</div></div>
+        <button data-azione="configura">Configura</button></div></div>`;
   }
 
   _htmlManutenzione() {
@@ -568,7 +622,7 @@ class GiriPannello extends HTMLElement {
         ? `<label class="spunta"><input type="checkbox" data-azione="azzera-registro" ${v.azzeraRegistro ? "checked" : ""}> Svuota anche il registro del confronto</label>
           <div class="azioni"><button class="pericolo" data-azione="azzera-conferma">Sì, azzera</button><button data-azione="azzera-annulla">No</button></div>`
         : `<div class="azioni"><button class="pericolo" data-azione="azzera">Azzera…</button></div>`}
-    </div>`;
+      ${this._esito("manutenzione")}</div>`;
   }
 
   // -------------------------------------------------------------- eventi
@@ -598,6 +652,18 @@ class GiriPannello extends HTMLElement {
       this._v.bozze = null;
       this._firme.impostazioni = null;
       this._sezione("impostazioni", this._htmlImpostazioni());
+    } else if (azione === "passa" || azione === "passa-annulla") {
+      this._v.passa = azione === "passa";
+      this._v.specchio = null;
+      this._sezione("modalita", this._htmlModalita());
+    } else if (azione === "passa-conferma") {
+      const d = this._dati;
+      const specchio = this._v.specchio ?? (d.osservazione ? d.vecchi_giri : d.specchio);
+      this._v.passa = false;
+      this._ws({ type: "giri/modalita", modalita: d.osservazione ? "attiva" : "osservazione", specchio }, "Modalità cambiata.", "modalita");
+    } else if (azione === "configura") {
+      history.pushState(null, "", "/config/integrations/integration/giri");
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     } else if (azione === "azzera") {
       this._v.azzera = true;
       this._sezione("manutenzione", this._htmlManutenzione());
@@ -608,7 +674,7 @@ class GiriPannello extends HTMLElement {
       const registro = this._v.azzeraRegistro;
       this._v.azzera = false;
       this._v.azzeraRegistro = false;
-      this._ws({ type: "giri/azzera", registro }, "Giri azzerati.");
+      this._ws({ type: "giri/azzera", registro }, "Giri azzerati.", "manutenzione");
     }
   }
 
@@ -616,6 +682,10 @@ class GiriPannello extends HTMLElement {
     const el = e.target;
     if (el.dataset.azione === "azzera-registro") {
       this._v.azzeraRegistro = el.checked;
+      return;
+    }
+    if (el.dataset.azione === "specchio") {
+      this._v.specchio = el.checked;
       return;
     }
     const b = this._v.bozze;
